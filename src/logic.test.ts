@@ -6,6 +6,7 @@ import {
   nextTurn,
   previousTurn,
   readSettings,
+  removeFromTracker,
   rollPatches,
   sanitizePlayerPatch,
   sortCombatants,
@@ -93,6 +94,54 @@ describe("nextTurn", () => {
   it("does nothing without combatants", () => {
     const combat = { round: 0, activeId: null };
     expect(nextTurn([], combat, standard, never).combat).toBe(combat);
+  });
+});
+
+describe("removeFromTracker", () => {
+  const list = [c("a", 15), c("b", 10), c("d", 5)];
+  /** What the GM sees after the step: the active row, and whether the panel shows a round waiting for values. */
+  const view = (remaining: Combatant[], combat: { round: number; activeId: string | null }) => ({
+    activeId: combat.activeId,
+    waiting: combat.round > 0 && !remaining.some((x) => x.id === combat.activeId),
+  });
+  const without = (id: string) => list.filter((x) => x.id !== id);
+
+  it("passes the turn to the next combatant when the active one is removed", () => {
+    const step = removeFromTracker(list, { round: 1, activeId: "b" }, standard, ["b"], never);
+    expect(step.remove).toEqual(["b"]);
+    expect(view(without("b"), step.combat)).toEqual({ activeId: "d", waiting: false });
+    // Next then carries on with the order instead of going back to the top.
+    expect(nextTurn(without("b"), step.combat, standard, never).combat).toEqual({ round: 2, activeId: "a" });
+  });
+
+  it("ends the round as Next would when the removed one was the last of the round", () => {
+    expect(removeFromTracker(list, { round: 1, activeId: "d" }, standard, ["d"], never).combat).toEqual({
+      round: 2,
+      activeId: "a",
+    });
+    const step = removeFromTracker(list, { round: 1, activeId: "d" }, rerollAuto, ["d"], () => 7);
+    expect(step.combat).toEqual({ round: 2, activeId: "a" });
+    expect(step.patches).toEqual({ a: { initiative: 7 }, b: { initiative: 7 } });
+    const manual = removeFromTracker(list, { round: 1, activeId: "d" }, rerollManual, ["d"], never);
+    expect(manual.combat).toEqual({ round: 2, activeId: null });
+    expect(manual.patches).toEqual({ a: { initiative: null }, b: { initiative: null } });
+  });
+
+  it("skips other combatants removed at the same time", () => {
+    const step = removeFromTracker(list, { round: 3, activeId: "a" }, standard, ["a", "b"], never);
+    expect(step.combat).toEqual({ round: 3, activeId: "d" });
+  });
+
+  it("leaves the turn alone when someone else is removed", () => {
+    const combat = { round: 1, activeId: "a" };
+    expect(removeFromTracker(list, combat, standard, ["b"], never)).toEqual({ combat, patches: {}, remove: ["b"] });
+    const waiting = { round: 2, activeId: null };
+    expect(removeFromTracker(list, waiting, rerollManual, ["a"], never).combat).toEqual(waiting);
+  });
+
+  it("ends combat when the last combatant leaves", () => {
+    const step = removeFromTracker([c("a", 15)], { round: 4, activeId: "a" }, rerollAuto, ["a"], never);
+    expect(step).toEqual({ combat: { round: 0, activeId: null }, patches: {}, remove: ["a"] });
   });
 });
 

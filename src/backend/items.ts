@@ -1,7 +1,7 @@
 import { isImage, type Item } from "@owlbear-rodeo/sdk";
 import { KEY_ITEM } from "../constants";
 import { BONUS_RANGE, INITIATIVE_RANGE, clampInt } from "../logic";
-import type { Combatant, Patch } from "../types";
+import type { Combatant, Patch, Step } from "../types";
 
 const TOKEN_LAYERS = new Set(["CHARACTER", "MOUNT"]);
 
@@ -71,4 +71,18 @@ export function linkProfile(draft: Item, profileId: string, bonus: number): bool
   const current = readItemData(draft) ?? { active: true, initiative: null, bonus: 0 };
   draft.metadata[KEY_ITEM] = { ...current, active: true, bonus, profileId };
   return true;
+}
+
+/** Ids of the tokens a step changes. */
+export function stepItemIds(step: Step): string[] {
+  return [...new Set([...Object.keys(step.patches), ...(step.remove ?? [])])];
+}
+
+/** Mutates draft items inside `updateItems` for one step: removed tokens leave, the others take their patch. */
+export function writeStepDrafts(drafts: Item[], step: Step): void {
+  const remove = new Set(step.remove);
+  for (const draft of drafts) {
+    if (remove.has(draft.id)) setActive(draft, false);
+    else if (step.patches[draft.id]) writePatch(draft, step.patches[draft.id]);
+  }
 }

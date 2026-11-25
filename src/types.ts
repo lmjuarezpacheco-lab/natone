@@ -42,6 +42,14 @@ export interface Patch {
 
 export type Patches = Record<string, Patch>;
 
+/** One change of the tracker: the combat state, token values and tokens that leave, written together. */
+export interface Step {
+  combat: Combat;
+  patches: Patches;
+  /** Tokens that leave the tracker. */
+  remove?: string[];
+}
+
 export interface Me {
   id: string;
   name: string;
@@ -108,13 +116,14 @@ export interface Backend {
   subscribe(listener: () => void): () => void;
   /** GM: writes directly. Player: asks the GM's client, which checks ownership. */
   patchCombatants(patches: Patches): Promise<void>;
-  removeCombatants(ids: string[]): Promise<void>;
   /** Ids of the tokens the user has selected on the map. */
   getSelection(): Promise<string[]>;
   /** GM only. Links tokens to a monster sheet, sets their bonus and adds them to the tracker. Returns how many tokens changed. */
   assignProfile(ids: string[], profileId: string, bonus: number): Promise<number>;
   setSettings(settings: Settings): Promise<void>;
   setCombat(combat: Combat): Promise<void>;
+  /** GM only. Writes a whole step of the tracker: combat state first, then the tokens it changes or removes. */
+  applyStep(step: Step): Promise<void>;
   /** Adds the roll to the log and shares it unless it is hidden. */
   sendRoll(entry: RollEntry): void;
   /** Same as `sendRoll` for several rolls made together, such as initiative for the whole table. */

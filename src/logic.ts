@@ -1,4 +1,4 @@
-import type { Combat, Combatant, Me, Patch, Patches, Settings } from "./types";
+import type { Combat, Combatant, Me, Patch, Patches, Settings, Step } from "./types";
 import { DEFAULT_COMBAT, DEFAULT_SETTINGS } from "./types";
 
 /** Returns an integer from 1 to `sides`. */
@@ -6,11 +6,6 @@ export type Rng = (sides: number) => number;
 
 export const INITIATIVE_RANGE = { min: -99, max: 999 } as const;
 export const BONUS_RANGE = { min: -20, max: 30 } as const;
-
-export interface Step {
-  combat: Combat;
-  patches: Patches;
-}
 
 /** Highest initiative first. Missing values go last. Ties: higher bonus, then name. */
 export function sortCombatants<T extends Combatant>(list: readonly T[]): T[] {
@@ -107,6 +102,33 @@ export function previousTurn(
     return { round: combat.round - 1, activeId: sorted[sorted.length - 1].id };
   }
   return combat;
+}
+
+/**
+ * Takes combatants out of the tracker in the same step that moves the turn. When the active one leaves,
+ * the turn passes to the next one still in the order; when nobody follows it, the round ends as `nextTurn`
+ * ends it. When nobody is left, combat ends.
+ */
+export function removeFromTracker(
+  list: readonly Combatant[],
+  combat: Combat,
+  settings: Settings,
+  ids: readonly string[],
+  rng: Rng,
+): Step {
+  const gone = new Set(ids);
+  const remove = [...gone];
+  const remaining = list.filter((c) => !gone.has(c.id));
+  if (remaining.length === 0) return { ...endCombat([]), remove };
+  if (combat.activeId === null || !gone.has(combat.activeId)) return { combat, patches: {}, remove };
+
+  const sorted = sortCombatants(list);
+  const index = sorted.findIndex((c) => c.id === combat.activeId);
+  const following = sorted.slice(index + 1).find((c) => !gone.has(c.id));
+  if (following) return { combat: { ...combat, activeId: following.id }, patches: {}, remove };
+  // The last of the round left: the round ends from whoever is now last.
+  const last = sortCombatants(remaining)[remaining.length - 1];
+  return { ...nextTurn(remaining, { ...combat, activeId: last.id }, settings, rng), remove };
 }
 
 export function endCombat(list: readonly Combatant[]): Step {

@@ -78,9 +78,6 @@ export function createMockBackend(): Backend {
       );
       set({ combatants: applyPatches(state.combatants, allowed) });
     },
-    async removeCombatants(ids) {
-      set({ combatants: state.combatants.filter((c) => !ids.includes(c.id)) });
-    },
     async getSelection() {
       // The preview has no map. It behaves as if the sample goblin were selected.
       return ["t4"];
@@ -95,6 +92,11 @@ export function createMockBackend(): Backend {
     },
     async setCombat(combat) {
       set({ combat });
+    },
+    async applyStep(step) {
+      const remove = new Set(step.remove);
+      const kept = state.combatants.filter((c) => !remove.has(c.id));
+      set({ combat: step.combat, combatants: applyPatches(kept, step.patches) });
     },
     sendRoll(entry) {
       set({ rolls: mergeRolls(state.rolls, [entry]) });

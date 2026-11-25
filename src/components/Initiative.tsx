@@ -13,11 +13,12 @@ import {
   nextTurn,
   startCombat,
   previousTurn,
+  removeFromTracker,
   rollPatches,
   sortCombatants,
-  type Step,
+  type Rng,
 } from "../logic";
-import type { Backend, Combatant, Patches, Settings, State } from "../types";
+import type { Backend, Combatant, Patches, Settings, State, Step } from "../types";
 import { Help } from "./Help";
 import { NumField } from "./NumField";
 
@@ -46,34 +47,26 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
   const missing = combatants.filter((c) => c.initiative === null).length;
   const isLastTurn = running && activeIndex === order.length - 1;
 
-  const apply = async (step: Step) => {
-    await backend.patchCombatants(step.patches);
-    await backend.setCombat(step.combat);
-  };
   /** Writes rolled initiative and adds one log line per combatant. A hidden token gets a hidden line. */
   const logRolls = (targets: readonly Combatant[], patches: Patches) =>
     backend.sendRolls(initiativeEntries(me, targets, patches));
-  const next = async () => {
+  /** Throws the d20s a step needs, in the tray when it is open, then writes the step built from those faces. */
+  const run = async (build: (rng: Rng) => Step) => {
     if (rolling) return;
-    // The d20s are thrown first, in the tray when it is open. The step then uses those faces.
-    const needed = countRolls((rng) => nextTurn(combatants, combat, settings, rng));
-    const faces = await throwD20s(throwDice, needed);
-    const step = nextTurn(combatants, combat, settings, feedRng(faces, cryptoRng));
-    await apply(step);
+    const faces = await throwD20s(throwDice, countRolls(build));
+    const step = build(feedRng(faces, cryptoRng));
+    await backend.applyStep(step);
     logRolls(combatants, step.patches);
   };
+  const next = () => run((rng) => nextTurn(combatants, combat, settings, rng));
   const previous = () => backend.setCombat(previousTurn(combatants, combat, settings));
   /** Back to round 1 with the same people; with automatic re-roll, missing values are rolled first. */
-  const restart = async () => {
-    if (rolling) return;
-    const needed = countRolls((rng) => startCombat(combatants, settings, rng));
-    const faces = await throwD20s(throwDice, needed);
-    const step = startCombat(combatants, settings, feedRng(faces, cryptoRng));
-    await apply(step);
-    logRolls(combatants, step.patches);
-  };
+  const restart = () => run((rng) => startCombat(combatants, settings, rng));
+  /** Takes a token out of the tracker. When it had the turn, the turn moves on in the same step. */
+  const remove = (id: string) => run((rng) => removeFromTracker(combatants, combat, settings, [id], rng));
   // A round number without anyone in the tracker means nothing, and the tracker hid every button that could
   // clear it. The round lives in the room, so reinstalling did not help either: the GM clears it here.
+  // Removing the last combatant ends combat in the same step; this still covers tokens deleted from the map.
   useEffect(() => {
     if (isGM && state.sceneReady && running && combatants.length === 0) void backend.setCombat(endCombat([]).combat);
   }, [isGM, state.sceneReady, running, combatants.length]);
@@ -248,9 +241,10 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
                       <button
                         type="button"
                         class="danger"
+                        disabled={rolling}
                         onClick={() => {
                           setOpenRow(null);
-                          void backend.removeCombatants([c.id]);
+                          void remove(c.id);
                         }}
                       >
                         {t("common.remove")}
@@ -297,7 +291,7 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
               </button>
             )}
             {running && (
-              <button type="button" class="ghost danger" onClick={() => apply(endCombat(combatants))}>
+              <button type="button" class="ghost danger" onClick={() => backend.applyStep(endCombat(combatants))}>
                 {t("init.end")}
               </button>
             )}

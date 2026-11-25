@@ -1,10 +1,11 @@
 import OBR, { type Player, type Theme } from "@owlbear-rodeo/sdk";
 import { CH_REQUEST, CH_ROLL, KEY_COMBAT, KEY_SETTINGS } from "../constants";
-import { MAX_BATCH, appendHistory, isHistoryKey, loadHistory, mergeRolls, parseRolls } from "../history";
+import { isHistoryKey, loadHistory, mergeRolls, parseRolls } from "../history";
 import { readCombat, readSettings } from "../logic";
 import type { Backend, PlayerInfo, RollEntry, State, ThemeColors } from "../types";
 import { DEFAULT_COMBAT } from "../types";
-import { linkProfile, setActive, toCombatants, writePatch } from "./items";
+import { linkProfile, toCombatants, writePatch } from "./items";
+import { shareRolls, writeStep } from "./writes";
 
 function toTheme(theme: Theme): ThemeColors {
   return {
@@ -81,13 +82,7 @@ export async function createObrBackend(): Promise<Backend> {
   const sendRolls = (entries: RollEntry[]) => {
     if (entries.length === 0) return;
     set({ rolls: mergeRolls(state.rolls, entries) });
-    appendHistory(roomId, entries);
-    // Hidden rolls never leave this client.
-    const shared = entries.filter((entry) => !entry.hidden);
-    for (let start = 0; start < shared.length; start += MAX_BATCH) {
-      const batch = shared.slice(start, start + MAX_BATCH);
-      void OBR.broadcast.sendMessage(CH_ROLL, batch.length === 1 ? batch[0] : batch, { destination: "REMOTE" });
-    }
+    shareRolls(roomId, entries);
   };
 
   return {
@@ -113,12 +108,6 @@ export async function createObrBackend(): Promise<Backend> {
         }),
       );
     },
-    async removeCombatants(ids) {
-      if (ids.length === 0) return;
-      await OBR.scene.items.updateItems(ids, (drafts) => {
-        for (const draft of drafts) setActive(draft, false);
-      });
-    },
     async getSelection() {
       return (await OBR.player.getSelection()) ?? [];
     },
@@ -136,6 +125,7 @@ export async function createObrBackend(): Promise<Backend> {
     async setCombat(combat) {
       await OBR.scene.setMetadata({ [KEY_COMBAT]: combat });
     },
+    applyStep: writeStep,
     sendRoll: (entry) => sendRolls([entry]),
     sendRolls,
     async setPanelWidth(width) {

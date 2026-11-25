@@ -1,11 +1,14 @@
 // Runs in every client for as long as the room is open, even with the panel closed.
 import OBR from "@owlbear-rodeo/sdk";
-import { ownerOf, readItemData, setActive, writePatch } from "./backend/items";
+import { ownerOf, readItemData, setActive, toCombatants, writePatch } from "./backend/items";
 import { syncTurnMarker } from "./backend/turnMarker";
-import { CH_REQUEST, CH_ROLL, ID, KEY_ITEM, KEY_SETTINGS } from "./constants";
+import { shareRolls, writeStep } from "./backend/writes";
+import { CH_REQUEST, CH_ROLL, ID, KEY_COMBAT, KEY_ITEM, KEY_SETTINGS } from "./constants";
+import { initiativeEntries } from "./dice/entry";
+import { cryptoRng } from "./dice/notation";
 import { appendHistory, parseRolls } from "./history";
 import { t } from "./i18n";
-import { readSettings, sanitizePlayerPatch } from "./logic";
+import { readCombat, readSettings, removeFromTracker, sanitizePlayerPatch } from "./logic";
 import { loadPrefs } from "./prefs";
 
 const asset = (file: string) => new URL(`${import.meta.env.BASE_URL}${file}`, location.origin).href;
@@ -32,12 +35,39 @@ function setupContextMenu(): void {
       },
     ],
     onClick(context) {
-      const add = context.items.every((item) => !readItemData(item)?.active);
-      void OBR.scene.items.updateItems(context.items, (drafts) => {
-        for (const draft of drafts) setActive(draft, add);
-      });
+      const ids = context.items.map((item) => item.id);
+      if (context.items.every((item) => !readItemData(item)?.active)) void setTracked(ids, true);
+      else void removeFromMenu(ids);
     },
   });
+}
+
+function setTracked(ids: string[], active: boolean): Promise<void> {
+  return OBR.scene.items.updateItems(ids, (drafts) => {
+    for (const draft of drafts) setActive(draft, active);
+  });
+}
+
+/**
+ * The GM's removal moves the turn in the same step, as Remove in the panel does. A player only takes tokens
+ * out: the turn has one writer, the GM.
+ */
+async function removeFromMenu(ids: string[]): Promise<void> {
+  if ((await OBR.player.getRole()) !== "GM") return setTracked(ids, false);
+  const [items, sceneMetadata, roomMetadata, id, name, color] = await Promise.all([
+    OBR.scene.items.getItems(),
+    OBR.scene.getMetadata(),
+    OBR.room.getMetadata(),
+    OBR.player.getId(),
+    OBR.player.getName(),
+    OBR.player.getColor(),
+  ]);
+  const combatants = toCombatants(items);
+  const settings = readSettings(roomMetadata[KEY_SETTINGS]);
+  const step = removeFromTracker(combatants, readCombat(sceneMetadata[KEY_COMBAT]), settings, ids, cryptoRng);
+  await writeStep(step);
+  // A round that ended with automatic re-roll rolled for everyone left, as Next would.
+  shareRolls(OBR.room.id, initiativeEntries({ id, name, color, role: "GM" }, combatants, step.patches));
 }
 
 /**
