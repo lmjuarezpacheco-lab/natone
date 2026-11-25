@@ -3,9 +3,9 @@ import { makeEntry } from "../dice/entry";
 import { type Adv, type Pool, diceToThrow, parseNotation } from "../dice/notation";
 import type { ThrowDice } from "../dice/throw";
 import { type Key, plural, t } from "../i18n";
-import { HOMEBREW_SOURCE, buildBackup, isBackup, isHomebrew, newHomebrewId, parseBackup } from "../monsters/homebrew";
+import { HOMEBREW_SOURCE, buildBackup, isHomebrew, newHomebrewId } from "../monsters/homebrew";
+import { readImportFile } from "../monsters/importFile";
 import { clearLibrary, deleteProfile, getProfile, isBuiltIn, listHomebrew, listSummaries, saveProfiles } from "../monsters/library";
-import { parseMonsterFile } from "../monsters/parse5etools";
 import { ABILITIES, type Ability, type Feature, type Profile, type ProfileSummary, abilityModifier } from "../monsters/types";
 import type { Backend, RollEntry, State } from "../types";
 import { Editor } from "./Editor";
@@ -53,8 +53,7 @@ export function Monsters({ backend, state, throwDice, rolling, openId, onOpen }:
     const problems: string[] = [];
     for (const file of Array.from(files)) {
       try {
-        const json: unknown = JSON.parse(await file.text());
-        const parsed = isBackup(json) ? parseBackup(json) : parseMonsterFile(json);
+        const parsed = await readImportFile(file);
         await saveProfiles(parsed.profiles);
         imported += parsed.profiles.length;
         skipped += parsed.skipped;

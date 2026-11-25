@@ -200,8 +200,17 @@ const text = (value: unknown, max: number) => (typeof value === "string" ? value
 const int = (value: unknown, min: number, max: number) =>
   typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : null;
 
-/** Checks a sheet that comes from a file. Returns null when it has no name. */
+/** Checks a NatOne sheet that comes from a file. Ids that are not homebrew ids get a new one. Null without a name. */
 export function sanitizeProfile(raw: unknown): Profile | null {
+  const profile = limitProfile(raw);
+  return profile && { ...profile, id: isHomebrew(profile.id) ? profile.id : newHomebrewId() };
+}
+
+/**
+ * The limits every sheet from outside gets, whatever its format: lengths of texts, counts of lists and ranges
+ * of numbers. Keeps the id as given. Returns null when it has no name.
+ */
+export function limitProfile(raw: unknown): Profile | null {
   if (!isObject(raw)) return null;
   const name = text(raw.name, 120).trim();
   if (name === "") return null;
@@ -229,9 +238,8 @@ export function sanitizeProfile(raw: unknown): Profile | null {
     });
     return features.length > 0 ? [{ title: text(section.title, 60) || t("sec.traits"), features }] : [];
   });
-  const id = text(raw.id, 80);
   return {
-    id: isHomebrew(id) ? id : newHomebrewId(),
+    id: text(raw.id, 200),
     name,
     source: text(raw.source, 40) || HOMEBREW_SOURCE,
     kind: text(raw.kind, 120),
