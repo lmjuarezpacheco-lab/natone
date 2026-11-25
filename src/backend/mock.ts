@@ -100,9 +100,6 @@ export function createMockBackend(): Backend {
       set({ combat: step.combat, combatants: applyPatches(kept, step.patches) });
       return true;
     },
-    sendRoll(entry) {
-      set({ rolls: mergeRolls(state.rolls, [entry]) });
-    },
     sendRolls(entries) {
       set({ rolls: mergeRolls(state.rolls, entries) });
     },

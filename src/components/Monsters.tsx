@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { makeEntry } from "../dice/entry";
 import { type Adv, type Pool, diceToThrow, parseNotation } from "../dice/notation";
 import type { ThrowDice } from "../dice/throw";
+import { signed } from "../format";
 import { type Key, plural, t } from "../i18n";
 import { HOMEBREW_SOURCE, buildBackup, isHomebrew, newHomebrewId } from "../monsters/homebrew";
 import { readImportFile } from "../monsters/importFile";
@@ -26,7 +27,6 @@ interface Props {
 const LIST_LIMIT = 80;
 const abilityLabel = (ability: Ability) => t(`ability.${ability}`);
 const ADV_LABEL: Record<Adv, Key> = { normal: "adv.normal", adv: "dice.advantage", dis: "dice.disadvantage" };
-const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 const d20 = (modifier: number): Pool => ({ counts: { 20: 1 }, modifier });
 
 export function Monsters({ backend, state, throwDice, rolling, openId, onOpen }: Props) {
@@ -268,7 +268,7 @@ function Sheet({ id, backend, state, throwDice, rolling, onBack, onDeleted, onEd
     const thrown = await throwDice(diceToThrow(pool, mode));
     const entry = makeEntry(state.me, pool, mode, thrown, { label: `${profile.name} · ${label}`, hidden });
     setLast(entry);
-    backend.sendRoll(entry);
+    backend.sendRolls([entry]);
   };
   const rollDamage = (feature: Feature, notation: string) => {
     const pool = parseNotation(notation);

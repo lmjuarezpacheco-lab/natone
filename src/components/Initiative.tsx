@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { initiativeEntries } from "../dice/entry";
 import { exclusive } from "../exclusive";
+import { signed } from "../format";
 import { cryptoRng } from "../dice/notation";
 import { type ThrowDice, throwD20s } from "../dice/throw";
 import { plural, t } from "../i18n";
@@ -179,7 +180,7 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
                         onCommit={(bonus) => backend.patchCombatants({ [c.id]: { bonus: bonus ?? 0 } })}
                       />
                     ) : (
-                      <span class="col-num muted">{formatBonus(c.bonus)}</span>
+                      <span class="col-num muted">{signed(c.bonus)}</span>
                     )}
                     {editable ? (
                       <NumField
@@ -199,7 +200,7 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
                         <button
                           type="button"
                           class="icon"
-                          title={t("init.rollD20", { bonus: formatBonus(c.bonus) })}
+                          title={t("init.rollD20", { bonus: signed(c.bonus) })}
                           aria-label={t("init.rollFor", { name: c.name })}
                           disabled={locked}
                           onClick={() => rollFor(c)}
@@ -399,10 +400,6 @@ function SettingsPanel({ settings, onChange }: { settings: Settings; onChange: (
 function modeLabel(settings: Settings): string {
   if (settings.mode === "standard") return t("mode.standard");
   return t(settings.rerollAuto ? "mode.auto" : "mode.manual");
-}
-
-function formatBonus(bonus: number): string {
-  return bonus >= 0 ? `+${bonus}` : `${bonus}`;
 }
 
 function D20Icon() {

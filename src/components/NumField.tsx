@@ -1,4 +1,5 @@
 import { useRef, useState } from "preact/hooks";
+import { signed as withSign } from "../format";
 
 interface Props {
   label: string;
@@ -16,7 +17,7 @@ interface Props {
 /** Number input that commits on blur or Enter, so the list does not reorder while typing. */
 export function NumField({ label, value, min, max, signed, allowEmpty, placeholder, onCommit }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
-  const shown = draft ?? (value === null ? "" : signed && value >= 0 ? `+${value}` : String(value));
+  const shown = draft ?? (value === null ? "" : signed ? withSign(value) : String(value));
 
   const cancelled = useRef(false);
 

@@ -1,6 +1,7 @@
 import { isImage, type Item } from "@owlbear-rodeo/sdk";
 import { KEY_ITEM } from "../constants";
-import { BONUS_RANGE, INITIATIVE_RANGE, clampInt } from "../logic";
+import { BONUS_RANGE, INITIATIVE_RANGE } from "../logic";
+import { clampInt } from "../validate";
 import type { Combatant, Patch, Step } from "../types";
 
 const TOKEN_LAYERS = new Set(["CHARACTER", "MOUNT"]);
@@ -13,6 +14,10 @@ export interface ItemData {
   ownerId?: string;
   profileId?: string;
 }
+
+/** What a token holds before the tracker first writes to it. */
+const NEW_ITEM_DATA: ItemData = { active: true, initiative: null, bonus: 0 };
+const dataOrNew = (item: Item): ItemData => readItemData(item) ?? NEW_ITEM_DATA;
 
 export function readItemData(item: Item): ItemData | null {
   const raw = item.metadata[KEY_ITEM];
@@ -52,7 +57,7 @@ export function toCombatants(items: readonly Item[]): Combatant[] {
 
 /** Mutates a draft item inside `updateItems`. */
 export function writePatch(draft: Item, patch: Patch): void {
-  const current = readItemData(draft) ?? { active: true, initiative: null, bonus: 0 };
+  const current = dataOrNew(draft);
   const { profileId, ...rest } = patch;
   const next: ItemData = { ...current, ...rest };
   if (profileId === null) delete next.profileId;
@@ -61,15 +66,14 @@ export function writePatch(draft: Item, patch: Patch): void {
 }
 
 export function setActive(draft: Item, active: boolean): void {
-  const current = readItemData(draft) ?? { active, initiative: null, bonus: 0 };
+  const current = dataOrNew(draft);
   draft.metadata[KEY_ITEM] = { ...current, active, initiative: active ? current.initiative : null };
 }
 
 /** Mutates a draft item inside `updateItems`. Returns false for items that are not tokens. */
 export function linkProfile(draft: Item, profileId: string, bonus: number): boolean {
   if (!TOKEN_LAYERS.has(draft.layer)) return false;
-  const current = readItemData(draft) ?? { active: true, initiative: null, bonus: 0 };
-  draft.metadata[KEY_ITEM] = { ...current, active: true, bonus, profileId };
+  draft.metadata[KEY_ITEM] = { ...dataOrNew(draft), active: true, bonus, profileId };
   return true;
 }
 

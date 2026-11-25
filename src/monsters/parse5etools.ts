@@ -1,6 +1,8 @@
 // Reads monster files in the 5etools JSON layout ({ "monster": [...] }), which is also the layout of
 // 5etools homebrew files. Only the user's own file is read. Nothing is fetched or bundled.
+import { signed } from "../format";
 import { type Key, t } from "../i18n";
+import { isObject } from "../validate";
 import { ABILITIES, type Ability, type DamageRoll, type Feature, type Profile, type Section, abilityModifier } from "./types";
 
 type Raw = Record<string, unknown>;
@@ -67,8 +69,6 @@ const SECTIONS: [key: string, title: Key][] = [
   ["mythic", "sec.mythic"],
 ];
 
-const isObject = (value: unknown): value is Raw => typeof value === "object" && value !== null && !Array.isArray(value);
-const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 function toInt(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return Math.round(value);

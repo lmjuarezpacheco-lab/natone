@@ -1,6 +1,6 @@
 import type { Combatant, Me, Patches, RollEntry } from "../types";
 import { t } from "../i18n";
-import { type Adv, type Pool, advApplies, buildResult, diceToThrow, formatNotation, throwWithRng } from "./notation";
+import { type Adv, type Pool, advApplies, buildResult, formatNotation } from "./notation";
 
 const advSuffix = (adv: Adv) => (adv === "normal" ? "" : ` (${t(adv === "adv" ? "roll.advantage" : "roll.disadvantage")})`);
 
@@ -34,11 +34,6 @@ export function makeEntry(
     hidden: options.hidden === true,
     time: Date.now(),
   };
-}
-
-/** Instant roll without 3D dice. */
-export function quickRoll(me: Me, pool: Pool, adv: Adv, options: Options = {}): RollEntry {
-  return makeEntry(me, pool, adv, throwWithRng(diceToThrow(pool, adv)), options);
 }
 
 /**

@@ -1,6 +1,8 @@
 // Sheets created or edited inside the extension, and the backup file that carries them between browsers.
 import { parseNotation } from "../dice/notation";
+import { signed } from "../format";
 import { t } from "../i18n";
+import { clampInt, isObject } from "../validate";
 import { ABILITIES, type Ability, type DamageRoll, type Feature, type Profile, type Section, abilityModifier } from "./types";
 
 /** Section names offered by the editor, in the language of the panel. A saved sheet keeps the names it was saved with. */
@@ -42,7 +44,6 @@ export interface Draft {
   features: FeatureDraft[];
 }
 
-const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 const perAbility = <T>(value: (ability: Ability) => T) =>
   Object.fromEntries(ABILITIES.map((ability) => [ability, value(ability)])) as Record<Ability, T>;
 
@@ -194,11 +195,7 @@ export function draftToProfile(draft: Draft, id: string, source: string): { prof
 // --- Backup file ---------------------------------------------------------------------------
 
 const FILE_VERSION = 1;
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : "");
-const int = (value: unknown, min: number, max: number) =>
-  typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : null;
 
 /** Checks a NatOne sheet that comes from a file. Ids that are not homebrew ids get a new one. Null without a name. */
 export function sanitizeProfile(raw: unknown): Profile | null {
@@ -216,15 +213,15 @@ export function limitProfile(raw: unknown): Profile | null {
   if (name === "") return null;
   const rawAbilities = isObject(raw.abilities) ? raw.abilities : {};
   const rawSaves = isObject(raw.saves) ? raw.saves : {};
-  const abilities = perAbility((ability) => int(rawAbilities[ability], 1, 30) ?? 10);
+  const abilities = perAbility((ability) => clampInt(rawAbilities[ability], 1, 30) ?? 10);
   const saves: Partial<Record<Ability, number>> = {};
   for (const ability of ABILITIES) {
-    const bonus = int(rawSaves[ability], -20, 30);
+    const bonus = clampInt(rawSaves[ability], -20, 30);
     if (bonus !== null) saves[ability] = bonus;
   }
   const skills: Record<string, number> = {};
   for (const [skill, value] of Object.entries(isObject(raw.skills) ? raw.skills : {}).slice(0, 40)) {
-    const bonus = int(value, -20, 50);
+    const bonus = clampInt(value, -20, 50);
     if (bonus !== null) skills[skill.slice(0, 40)] = bonus;
   }
   const sections: Section[] = (Array.isArray(raw.sections) ? raw.sections : []).slice(0, 12).flatMap((section) => {
@@ -234,7 +231,7 @@ export function limitProfile(raw: unknown): Profile | null {
       const damage: DamageRoll[] = (Array.isArray(feature.damage) ? feature.damage : []).slice(0, 12).flatMap((roll) =>
         isObject(roll) && text(roll.notation, 40) ? [{ notation: text(roll.notation, 40), type: text(roll.type, 30) }] : [],
       );
-      return [{ name: text(feature.name, 120), text: text(feature.text, 6000), hit: int(feature.hit, -20, 50), damage }];
+      return [{ name: text(feature.name, 120), text: text(feature.text, 6000), hit: clampInt(feature.hit, -20, 50), damage }];
     });
     return features.length > 0 ? [{ title: text(section.title, 60) || t("sec.traits"), features }] : [];
   });
@@ -244,15 +241,15 @@ export function limitProfile(raw: unknown): Profile | null {
     source: text(raw.source, 40) || HOMEBREW_SOURCE,
     kind: text(raw.kind, 120),
     cr: text(raw.cr, 12),
-    ac: int(raw.ac, 0, 99),
+    ac: clampInt(raw.ac, 0, 99),
     acNote: text(raw.acNote, 200),
-    hp: int(raw.hp, 0, 99999),
+    hp: clampInt(raw.hp, 0, 99999),
     hpFormula: text(raw.hpFormula, 60),
     speed: text(raw.speed, 200),
     abilities,
     saves,
     skills,
-    initiative: int(raw.initiative, -20, 30) ?? abilityModifier(abilities.dex),
+    initiative: clampInt(raw.initiative, -20, 30) ?? abilityModifier(abilities.dex),
     sections,
   };
 }

@@ -5,7 +5,6 @@ import { lang } from "../i18n";
 import { HOMEBREW_RANGE } from "./homebrew";
 import { type Profile, type ProfileSummary, summarize } from "./types";
 
-export const SRD_SOURCE = "SRD 5.2.1";
 /** Sheets that come with the extension. Their ids are the same in both languages. */
 export const isBuiltIn = (id: string) => id.startsWith("srd:");
 

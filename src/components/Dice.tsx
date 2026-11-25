@@ -79,7 +79,7 @@ export function Dice({ backend, state, throwDice, rolling }: Props) {
     const thrown = await throwDice(diceToThrow(pool, "normal"));
     const entry = makeEntry(state.me, pool, "normal", thrown, { hidden });
     setLast(entry);
-    backend.sendRoll(entry);
+    backend.sendRolls([entry]);
   };
 
   return (

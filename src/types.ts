@@ -127,9 +127,7 @@ export interface Backend {
    * tokens it changes or removes. Writes nothing and returns false when the combat is no longer `from`.
    */
   applyStep(step: Step, from: Combat): Promise<boolean>;
-  /** Adds the roll to the log and shares it unless it is hidden. */
-  sendRoll(entry: RollEntry): void;
-  /** Same as `sendRoll` for several rolls made together, such as initiative for the whole table. */
+  /** Adds rolls made together to the log and shares those that are not hidden. */
   sendRolls(entries: RollEntry[]): void;
   /** Asks the host for a panel this wide, in CSS pixels. The host may give less on a small screen. */
   setPanelWidth?(width: number): Promise<void>;

@@ -11,6 +11,7 @@ import {
   profileToDraft,
 } from "../monsters/homebrew";
 import { ABILITIES, type Ability, type Profile, abilityModifier } from "../monsters/types";
+import { signed } from "../format";
 import { t } from "../i18n";
 
 interface Props {
@@ -21,7 +22,6 @@ interface Props {
 }
 
 const abilityLabel = (ability: Ability) => t(`ability.${ability}`);
-const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 export function Editor({ initial, onSave, onCancel }: Props) {
   const [draft, setDraft] = useState<Draft>(() => (initial ? profileToDraft(initial) : emptyDraft()));

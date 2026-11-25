@@ -1,5 +1,6 @@
 import type { Combat, Combatant, Me, Patch, Patches, Settings, Step } from "./types";
 import { DEFAULT_COMBAT, DEFAULT_SETTINGS } from "./types";
+import { clampInt } from "./validate";
 
 /** Returns an integer from 1 to `sides`. */
 export type Rng = (sides: number) => number;
@@ -144,11 +145,6 @@ export function endCombat(list: readonly Combatant[]): Step {
 
 export function canEdit(me: Pick<Me, "id" | "role">, settings: Settings, c: Combatant): boolean {
   return me.role === "GM" || (settings.playersEditOwn && c.ownerId === me.id);
-}
-
-export function clampInt(value: unknown, min: number, max: number): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  return Math.min(max, Math.max(min, Math.round(value)));
 }
 
 /** Reduces an untrusted player request to the fields a player may change. Returns null when nothing valid remains. */

@@ -127,7 +127,6 @@ export async function createObrBackend(): Promise<Backend> {
       await OBR.scene.setMetadata({ [KEY_COMBAT]: combat });
     },
     applyStep: writeStep,
-    sendRoll: (entry) => sendRolls([entry]),
     sendRolls,
     async setPanelWidth(width) {
       await OBR.action.setWidth(width);
