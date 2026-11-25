@@ -150,3 +150,67 @@ describe("shared rolls", () => {
     expect(world.notifications).toEqual([]);
   });
 });
+
+describe("player requests to change a token", () => {
+  const request = (data: unknown, connectionId = "c1") => world.handlers["app.tirada/request"]({ data, connectionId });
+  /** Requests are handled asynchronously; give the GM's client time to apply or ignore one. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  beforeEach(() => {
+    world.roomMetadata = { [KEY_SETTINGS]: { playersEditOwn: true } };
+    world.party = [
+      { id: "p1", connectionId: "c1", name: "Ana", role: "PLAYER" },
+      { id: "p2", connectionId: "c2", name: "Beto", role: "PLAYER" },
+    ];
+    world.items = [token("mine", 12, "p1"), token("given", 8, "gm", { ownerId: "p1" }), token("other", 3, "p2")];
+  });
+
+  it("applies a player's change to their own token when the GM allows it", async () => {
+    request({ itemId: "mine", patch: { initiative: 17, bonus: 2 } });
+    await vi.waitFor(() => expect(data("mine")).toMatchObject({ active: true, initiative: 17, bonus: 2 }));
+  });
+
+  it("counts a token the GM gave to the player as theirs, whoever created it", async () => {
+    request({ itemId: "given", patch: { initiative: 4 } });
+    await vi.waitFor(() => expect(data("given").initiative).toBe(4));
+    request({ itemId: "mine", patch: { initiative: 1 } }, "c2");
+    await settle();
+    expect(data("mine").initiative).toBe(12);
+  });
+
+  it("refuses when the GM setting is off", async () => {
+    world.roomMetadata = {};
+    request({ itemId: "mine", patch: { initiative: 17 } });
+    await settle();
+    expect(data("mine").initiative).toBe(12);
+  });
+
+  it("refuses another player's token, a connection that is not at the table, and a token out of the tracker", async () => {
+    request({ itemId: "other", patch: { initiative: 20 } });
+    request({ itemId: "mine", patch: { initiative: 20 } }, "stranger");
+    world.items.push(token("benched", null, "p1", { active: false }));
+    request({ itemId: "benched", patch: { initiative: 20 } });
+    await settle();
+    expect(data("other").initiative).toBe(3);
+    expect(data("mine").initiative).toBe(12);
+    expect(data("benched")).toMatchObject({ active: false, initiative: null });
+  });
+
+  it("is applied only by a GM's client", async () => {
+    world.role = "PLAYER";
+    request({ itemId: "mine", patch: { initiative: 17 } });
+    await settle();
+    expect(data("mine").initiative).toBe(12);
+  });
+
+  it("keeps only initiative and bonus, within range, and ignores malformed messages", async () => {
+    request({ itemId: "mine", patch: { initiative: 5000, bonus: -99, ownerId: "p1", profileId: "x", active: false } });
+    await vi.waitFor(() => expect(data("mine").initiative).toBe(999));
+    expect(data("mine")).toEqual({ active: true, initiative: 999, bonus: -20 });
+    for (const bad of [null, "x", { itemId: 3, patch: { initiative: 1 } }, { itemId: "mine", patch: { initiative: "1" } }]) {
+      request(bad);
+    }
+    await settle();
+    expect(data("mine").initiative).toBe(999);
+  });
+});
