@@ -1,11 +1,12 @@
 import OBR, { type Player, type Theme } from "@owlbear-rodeo/sdk";
 import { CH_REQUEST, CH_ROLL, KEY_COMBAT, KEY_SETTINGS } from "../constants";
-import { isHistoryKey, loadHistory, mergeRolls, parseRolls } from "../history";
+import { isHistoryKey, loadHistory, mergeRolls } from "../history";
 import { readCombat, readSettings } from "../logic";
 import type { Backend, PlayerInfo, RollEntry, State, ThemeColors } from "../types";
 import { DEFAULT_COMBAT } from "../types";
 import { linkProfile, toCombatants, writePatch } from "./items";
-import { shareRolls, writeStep } from "./writes";
+import { receiveRolls, shareRolls } from "./rolls";
+import { writeStep } from "./writes";
 
 function toTheme(theme: Theme): ThemeColors {
   return {
@@ -68,8 +69,8 @@ export async function createObrBackend(): Promise<Backend> {
   OBR.theme.onChange((next) => set({ theme: toTheme(next) }));
   OBR.player.onChange((p) => set({ me: { id: p.id, name: p.name, role: p.role, color: p.color } }));
   OBR.party.onChange((players) => set({ players: [toInfo(state.me), ...players.map(toInfo)] }));
-  OBR.broadcast.onMessage(CH_ROLL, (event) => {
-    const rolls = parseRolls(event.data);
+  OBR.broadcast.onMessage(CH_ROLL, async (event) => {
+    const rolls = await receiveRolls(event);
     if (rolls.length > 0) set({ rolls: mergeRolls(state.rolls, rolls) });
   });
   // The background page stores rolls that arrive while this panel is closed or busy.

@@ -122,3 +122,31 @@ describe("context menu: remove from initiative", () => {
     expect(world.sceneMetadata[KEY_COMBAT]).toEqual({ round: 1, activeId: "b" });
   });
 });
+
+describe("shared rolls", () => {
+  const roll = {
+    id: "r1",
+    playerId: "gm",
+    playerName: "Game Master",
+    color: "#000000",
+    notation: "1d20",
+    dice: [{ sides: 20, value: 20 }],
+    modifier: 0,
+    total: 20,
+    hidden: false,
+    time: 1,
+  };
+
+  it("names the player behind the connection in the notification, whatever the message claims", async () => {
+    world.party = [{ id: "p1", connectionId: "c1", name: "Ana", role: "PLAYER" }];
+    world.handlers["app.tirada/roll"]({ data: { ...roll, total: 99 }, connectionId: "c1" });
+    await vi.waitFor(() => expect(world.notifications).toEqual(["Ana: 1d20 = 20"]));
+  });
+
+  it("ignores rolls from a connection that is not at the table", async () => {
+    world.party = [{ id: "p1", connectionId: "c1", name: "Ana", role: "PLAYER" }];
+    world.handlers["app.tirada/roll"]({ data: roll, connectionId: "stranger" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(world.notifications).toEqual([]);
+  });
+});

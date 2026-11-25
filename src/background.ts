@@ -2,11 +2,12 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { ownerOf, readItemData, setActive, toCombatants, writePatch } from "./backend/items";
 import { syncTurnMarker } from "./backend/turnMarker";
-import { shareRolls, writeStep } from "./backend/writes";
+import { receiveRolls, shareRolls } from "./backend/rolls";
+import { writeStep } from "./backend/writes";
 import { CH_REQUEST, CH_ROLL, ID, KEY_COMBAT, KEY_ITEM, KEY_SETTINGS } from "./constants";
 import { initiativeEntries } from "./dice/entry";
 import { cryptoRng } from "./dice/notation";
-import { appendHistory, parseRolls } from "./history";
+import { appendHistory } from "./history";
 import { t } from "./i18n";
 import { readCombat, readSettings, removeFromTracker, sanitizePlayerPatch } from "./logic";
 import { loadPrefs } from "./prefs";
@@ -118,8 +119,8 @@ OBR.onReady(() => {
   setupContextMenu();
   setupTurnMarker();
   OBR.broadcast.onMessage(CH_REQUEST, (event) => void handleRequest(event));
-  OBR.broadcast.onMessage(CH_ROLL, (event) => {
-    const rolls = parseRolls(event.data);
+  OBR.broadcast.onMessage(CH_ROLL, async (event) => {
+    const rolls = await receiveRolls(event);
     if (rolls.length === 0) return;
     appendHistory(OBR.room.id, rolls);
     if (!loadPrefs().notify) return;

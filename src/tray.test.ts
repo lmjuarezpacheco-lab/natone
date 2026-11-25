@@ -133,9 +133,10 @@ describe("shared rolls", () => {
   });
 
   it("reads one roll or a list, skips invalid items and limits the list", () => {
-    expect(parseRolls(entry)).toHaveLength(1);
-    expect(parseRolls([entry, { nope: true }, entry])).toHaveLength(2);
-    expect(parseRolls("x")).toEqual([]);
-    expect(parseRolls(Array.from({ length: MAX_BATCH + 5 }, () => entry))).toHaveLength(MAX_BATCH);
+    const sender = { id: me.id, name: me.name, color: "#7c5cff" };
+    expect(parseRolls(entry, sender)).toHaveLength(1);
+    expect(parseRolls([entry, { nope: true }, entry], sender)).toHaveLength(2);
+    expect(parseRolls("x", sender)).toEqual([]);
+    expect(parseRolls(Array.from({ length: MAX_BATCH + 5 }, () => entry), sender)).toHaveLength(MAX_BATCH);
   });
 });
