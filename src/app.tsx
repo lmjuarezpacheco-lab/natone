@@ -66,6 +66,10 @@ export function App({ backend }: { backend: Backend }) {
   const isGM = state.me.role === "GM";
   // The monster library belongs to the GM.
   const tab = selectedTab === "monsters" && !isGM ? "initiative" : selectedTab;
+  // The library loads the SRD sheets (about 450 KB) when it mounts, so it mounts the first time its tab opens
+  // and then stays mounted like the other panels.
+  const monstersOpened = useRef(false);
+  if (tab === "monsters") monstersOpened.current = true;
 
   // Follow Owlbear Rodeo's light or dark theme for surfaces and text. Before the first paint, so no
   // frame shows the wrong background.
@@ -296,7 +300,7 @@ export function App({ backend }: { backend: Backend }) {
             </div>
           )}
         </section>
-        {isGM && (
+        {isGM && monstersOpened.current && (
           <section class={`panel ${tab === "monsters" ? "" : "hidden"}`} role="tabpanel">
             <Monsters backend={backend} state={state} throwDice={throwDice} rolling={rolling} openId={profileId} onOpen={setProfileId} />
           </section>
