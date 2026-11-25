@@ -122,8 +122,11 @@ export interface Backend {
   assignProfile(ids: string[], profileId: string, bonus: number): Promise<number>;
   setSettings(settings: Settings): Promise<void>;
   setCombat(combat: Combat): Promise<void>;
-  /** GM only. Writes a whole step of the tracker: combat state first, then the tokens it changes or removes. */
-  applyStep(step: Step): Promise<void>;
+  /**
+   * GM only. Writes a whole step of the tracker, built from the combat state `from`: combat first, then the
+   * tokens it changes or removes. Writes nothing and returns false when the combat is no longer `from`.
+   */
+  applyStep(step: Step, from: Combat): Promise<boolean>;
   /** Adds the roll to the log and shares it unless it is hidden. */
   sendRoll(entry: RollEntry): void;
   /** Same as `sendRoll` for several rolls made together, such as initiative for the whole table. */

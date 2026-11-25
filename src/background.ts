@@ -64,8 +64,9 @@ async function removeFromMenu(ids: string[]): Promise<void> {
   ]);
   const combatants = toCombatants(items);
   const settings = readSettings(roomMetadata[KEY_SETTINGS]);
-  const step = removeFromTracker(combatants, readCombat(sceneMetadata[KEY_COMBAT]), settings, ids, cryptoRng);
-  await writeStep(step);
+  const combat = readCombat(sceneMetadata[KEY_COMBAT]);
+  const step = removeFromTracker(combatants, combat, settings, ids, cryptoRng);
+  if (!(await writeStep(step, combat))) return;
   // A round that ended with automatic re-roll rolled for everyone left, as Next would.
   shareRolls(OBR.room.id, initiativeEntries({ id, name, color, role: "GM" }, combatants, step.patches));
 }

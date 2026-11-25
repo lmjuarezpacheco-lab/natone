@@ -131,6 +131,11 @@ export function removeFromTracker(
   return { ...nextTurn(remaining, { ...combat, activeId: last.id }, settings, rng), remove };
 }
 
+/** True when two combat states are the same turn of the same round. */
+export function sameCombat(a: Combat, b: Combat): boolean {
+  return a.round === b.round && a.activeId === b.activeId;
+}
+
 export function endCombat(list: readonly Combatant[]): Step {
   const patches: Patches = {};
   for (const c of list) patches[c.id] = { initiative: null };

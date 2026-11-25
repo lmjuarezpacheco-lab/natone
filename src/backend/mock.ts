@@ -1,6 +1,6 @@
 // Sample data for previewing the panel outside Owlbear Rodeo. Nothing here is shared or saved.
 import { mergeRolls } from "../history";
-import { applyPatches, canEdit } from "../logic";
+import { applyPatches, canEdit, sameCombat } from "../logic";
 import { t } from "../i18n";
 import type { Backend, Combatant, State, ThemeColors } from "../types";
 import { DEFAULT_COMBAT, DEFAULT_SETTINGS } from "../types";
@@ -93,10 +93,12 @@ export function createMockBackend(): Backend {
     async setCombat(combat) {
       set({ combat });
     },
-    async applyStep(step) {
+    async applyStep(step, from) {
+      if (!sameCombat(state.combat, from)) return false;
       const remove = new Set(step.remove);
       const kept = state.combatants.filter((c) => !remove.has(c.id));
       set({ combat: step.combat, combatants: applyPatches(kept, step.patches) });
+      return true;
     },
     sendRoll(entry) {
       set({ rolls: mergeRolls(state.rolls, [entry]) });

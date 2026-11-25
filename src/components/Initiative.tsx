@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { initiativeEntries } from "../dice/entry";
+import { exclusive } from "../exclusive";
 import { cryptoRng } from "../dice/notation";
 import { type ThrowDice, throwD20s } from "../dice/throw";
 import { plural, t } from "../i18n";
@@ -37,6 +38,10 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
   const isGM = me.role === "GM";
   const [showSettings, setShowSettings] = useState(false);
   const [openRow, setOpenRow] = useState<string | null>(null);
+  // One roll or write at a time: a second click while the first one runs is dropped.
+  const [busy, setBusy] = useState(false);
+  const [guard] = useState(() => exclusive(setBusy));
+  const locked = rolling || busy;
 
   // Players do not see hidden tokens. Turn order for the GM uses every combatant.
   const list = sortCombatants(isGM ? combatants : combatants.filter((c) => c.visible));
@@ -51,13 +56,14 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
   const logRolls = (targets: readonly Combatant[], patches: Patches) =>
     backend.sendRolls(initiativeEntries(me, targets, patches));
   /** Throws the d20s a step needs, in the tray when it is open, then writes the step built from those faces. */
-  const run = async (build: (rng: Rng) => Step) => {
-    if (rolling) return;
-    const faces = await throwD20s(throwDice, countRolls(build));
-    const step = build(feedRng(faces, cryptoRng));
-    await backend.applyStep(step);
-    logRolls(combatants, step.patches);
-  };
+  // The step is built from this render's combat. If the room moved on while the dice rolled, nothing is written.
+  const run = (build: (rng: Rng) => Step) =>
+    guard(async () => {
+      if (rolling) return;
+      const faces = await throwD20s(throwDice, countRolls(build));
+      const step = build(feedRng(faces, cryptoRng));
+      if (await backend.applyStep(step, combat)) logRolls(combatants, step.patches);
+    });
   const next = () => run((rng) => nextTurn(combatants, combat, settings, rng));
   const previous = () => backend.setCombat(previousTurn(combatants, combat, settings));
   /** Back to round 1 with the same people; with automatic re-roll, missing values are rolled first. */
@@ -70,21 +76,24 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
   useEffect(() => {
     if (isGM && state.sceneReady && running && combatants.length === 0) void backend.setCombat(endCombat([]).combat);
   }, [isGM, state.sceneReady, running, combatants.length]);
-  const rollMany = async (onlyMissing: boolean) => {
-    if (rolling) return;
-    const needed = countRolls((rng) => rollPatches(combatants, rng, onlyMissing));
-    const faces = await throwD20s(throwDice, needed);
-    const patches = rollPatches(combatants, feedRng(faces, cryptoRng), onlyMissing);
-    await backend.patchCombatants(patches);
-    logRolls(combatants, patches);
-  };
-  const rollFor = async (c: Combatant) => {
-    if (rolling) return;
-    const [face] = await throwD20s(throwDice, 1);
-    const patches: Patches = { [c.id]: { initiative: face + c.bonus } };
-    await backend.patchCombatants(patches);
-    logRolls([c], patches);
-  };
+  const rollMany = (onlyMissing: boolean) =>
+    guard(async () => {
+      if (rolling) return;
+      const needed = countRolls((rng) => rollPatches(combatants, rng, onlyMissing));
+      const faces = await throwD20s(throwDice, needed);
+      const patches = rollPatches(combatants, feedRng(faces, cryptoRng), onlyMissing);
+      await backend.patchCombatants(patches);
+      logRolls(combatants, patches);
+    });
+  const rollFor = (c: Combatant) =>
+    guard(async () => {
+      if (rolling) return;
+      const [face] = await throwD20s(throwDice, 1);
+      const patches: Patches = { [c.id]: { initiative: face + c.bonus } };
+      await backend.patchCombatants(patches);
+      logRolls([c], patches);
+    });
+  const end = () => guard(() => backend.applyStep(endCombat(combatants), combat));
 
   const primaryLabel = !running
     ? t("init.start")
@@ -192,7 +201,7 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
                           class="icon"
                           title={t("init.rollD20", { bonus: formatBonus(c.bonus) })}
                           aria-label={t("init.rollFor", { name: c.name })}
-                          disabled={rolling}
+                          disabled={locked}
                           onClick={() => rollFor(c)}
                         >
                           <D20Icon />
@@ -241,7 +250,7 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
                       <button
                         type="button"
                         class="danger"
-                        disabled={rolling}
+                        disabled={locked}
                         onClick={() => {
                           setOpenRow(null);
                           void remove(c.id);
@@ -264,7 +273,7 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
             <button type="button" disabled={!running || waiting} onClick={previous}>
               {t("init.previous")}
             </button>
-            <button type="button" class="primary" disabled={rolling} onClick={next}>
+            <button type="button" class="primary" disabled={locked} onClick={next}>
               {rolling ? t("common.rolling") : primaryLabel}
             </button>
           </div>
@@ -272,7 +281,7 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
             <button
               type="button"
               class="ghost"
-              disabled={rolling}
+              disabled={locked}
               onClick={() => rollMany(false)}
             >
               {t("init.rollAll")}
@@ -280,18 +289,18 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
             <button
               type="button"
               class="ghost"
-              disabled={missing === 0 || rolling}
+              disabled={missing === 0 || locked}
               onClick={() => rollMany(true)}
             >
               {t("init.rollMissing")}
             </button>
             {running && (
-              <button type="button" class="ghost" disabled={rolling} title={t("init.restartHelp")} onClick={restart}>
+              <button type="button" class="ghost" disabled={locked} title={t("init.restartHelp")} onClick={restart}>
                 {t("init.restart")}
               </button>
             )}
             {running && (
-              <button type="button" class="ghost danger" onClick={() => backend.applyStep(endCombat(combatants))}>
+              <button type="button" class="ghost danger" disabled={busy} onClick={end}>
                 {t("init.end")}
               </button>
             )}
