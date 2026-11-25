@@ -1,5 +1,6 @@
 import { DIE_SIDES, MAX_MODIFIER } from "./dice/notation";
 import type { DieResult, RollEntry } from "./types";
+import { isObject } from "./validate";
 
 // One round of initiative for a full table adds a line per combatant.
 const MAX_ROLLS = 80;
@@ -18,12 +19,15 @@ const NEUTRAL_COLOR = "#888888";
 /** Colours end up in a style attribute. Only this form is let through. */
 const safeColor = (color: unknown) => (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color : NEUTRAL_COLOR);
 
+const isDieSize = (sides: unknown): sides is number => (DIE_SIDES as readonly unknown[]).includes(sides);
+const isFace = (value: unknown, sides: number): value is number =>
+  Number.isInteger(value) && (value as number) >= 1 && (value as number) <= sides;
+
 /** A die that exists: one of the panel's sizes, with an integer face from 1 to its size. */
 function parseDie(raw: unknown): DieResult | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const { sides, value, dropped } = raw as Record<string, unknown>;
-  if (typeof sides !== "number" || !(DIE_SIDES as readonly number[]).includes(sides)) return null;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > sides) return null;
+  if (!isObject(raw)) return null;
+  const { sides, value, dropped } = raw;
+  if (!isDieSize(sides) || !isFace(value, sides)) return null;
   return { sides, value, ...(dropped === true ? { dropped: true } : {}) };
 }
 
@@ -34,33 +38,50 @@ function parseDice(raw: unknown): DieResult[] | null {
 }
 
 const isModifier = (value: unknown): value is number =>
-  typeof value === "number" && Number.isInteger(value) && Math.abs(value) <= MAX_MODIFIER;
+  Number.isInteger(value) && Math.abs(value as number) <= MAX_MODIFIER;
+
+/** The fields every roll must have, with the right types. */
+interface RollShape {
+  id: string;
+  playerId: string;
+  playerName: string;
+  notation: string;
+  modifier: number;
+  time: number;
+  [field: string]: unknown;
+}
+const TEXT_FIELDS = ["id", "playerId", "playerName", "notation"] as const;
+const hasRollShape = (r: Record<string, unknown>): r is RollShape =>
+  TEXT_FIELDS.every((field) => typeof r[field] === "string") && isModifier(r.modifier) && typeof r.time === "number";
+
+/** What a roll is for and whether it comes from the tracker. Both are optional. */
+function rollPurpose(r: RollShape): Pick<RollEntry, "label" | "kind"> {
+  return {
+    ...(typeof r.label === "string" && r.label ? { label: r.label.slice(0, 80) } : {}),
+    ...(r.kind === "initiative" ? { kind: "initiative" as const } : {}),
+  };
+}
 
 /**
  * Validates a roll kept in this browser's log. The total is recomputed from the dice that count and the
  * modifier: a total sent by someone else is never shown.
  */
 export function parseRoll(raw: unknown): RollEntry | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.id !== "string" || typeof r.playerId !== "string") return null;
-  if (typeof r.playerName !== "string" || typeof r.notation !== "string") return null;
-  if (!isModifier(r.modifier) || typeof r.time !== "number") return null;
-  const dice = parseDice(r.dice);
+  if (!isObject(raw) || !hasRollShape(raw)) return null;
+  const dice = parseDice(raw.dice);
   if (!dice) return null;
   return {
-    id: r.id.slice(0, 64),
-    playerId: r.playerId.slice(0, 64),
-    playerName: r.playerName.slice(0, 60),
-    color: safeColor(r.color),
-    ...(typeof r.label === "string" && r.label ? { label: r.label.slice(0, 80) } : {}),
-    ...(r.kind === "initiative" ? { kind: "initiative" as const } : {}),
-    notation: r.notation.slice(0, 80),
+    id: raw.id.slice(0, 64),
+    playerId: raw.playerId.slice(0, 64),
+    playerName: raw.playerName.slice(0, 60),
+    color: safeColor(raw.color),
+    ...rollPurpose(raw),
+    notation: raw.notation.slice(0, 80),
     dice,
-    modifier: r.modifier,
-    total: dice.reduce((sum, die) => sum + (die.dropped ? 0 : die.value), r.modifier),
-    hidden: r.hidden === true,
-    time: r.time,
+    modifier: raw.modifier,
+    total: dice.reduce((sum, die) => sum + (die.dropped ? 0 : die.value), raw.modifier),
+    hidden: raw.hidden === true,
+    time: raw.time,
   };
 }
 

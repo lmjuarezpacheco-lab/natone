@@ -9,6 +9,7 @@ import {
   newHomebrewId,
   parseBackup,
   profileToDraft,
+  limitProfile,
   sanitizeProfile,
 } from "./homebrew";
 
@@ -130,3 +131,23 @@ describe("backup file", () => {
     expect(sanitizeProfile("x")).toBeNull();
   });
 });
+
+describe("limitProfile", () => {
+  it("clamps numbers at both ends and keeps an initiative of zero", () => {
+    const profile = limitProfile({ name: "Imp", abilities: { str: 0, dex: 14 }, ac: -5, hp: -5, initiative: 0 })!;
+    expect(profile.abilities).toMatchObject({ str: 1, dex: 14, con: 10 });
+    expect([profile.ac, profile.hp, profile.initiative]).toEqual([0, 0, 0]);
+  });
+
+  it("drops damage that is not a roll and sections left without features", () => {
+    const profile = limitProfile({
+      name: "Imp",
+      sections: [
+        { title: "Actions", features: [{ name: "Sting", damage: [null, "1d4", { notation: "1d4", type: "piercing" }] }] },
+        { title: "Empty", features: [null, "x"] },
+      ],
+    })!;
+    expect(profile.sections).toEqual([{ title: "Actions", features: [{ name: "Sting", text: "", hit: null, damage: [{ notation: "1d4", type: "piercing" }] }] }]);
+  });
+});
+

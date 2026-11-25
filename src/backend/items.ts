@@ -36,6 +36,12 @@ export function ownerOf(item: Item, data: ItemData): string {
   return data.ownerId ?? item.createdUserId;
 }
 
+/** The token is in the tracker and belongs to this player. */
+export function ownsTrackedToken(item: Item, playerId: string): boolean {
+  const data = readItemData(item);
+  return data !== null && data.active && ownerOf(item, data) === playerId;
+}
+
 export function toCombatants(items: readonly Item[]): Combatant[] {
   return items.flatMap((item) => {
     const data = readItemData(item);

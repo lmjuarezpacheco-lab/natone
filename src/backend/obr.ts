@@ -1,8 +1,8 @@
 import OBR, { type Player, type Theme } from "@owlbear-rodeo/sdk";
 import { CH_REQUEST, CH_ROLL, KEY_COMBAT, KEY_SETTINGS } from "../constants";
 import { isHistoryKey, loadHistory, mergeRolls } from "../history";
-import { readCombat, readSettings } from "../logic";
-import type { Backend, PlayerInfo, RollEntry, State, ThemeColors } from "../types";
+import { playerFields, readCombat, readSettings } from "../logic";
+import type { Backend, Patches, PlayerInfo, RollEntry, State, ThemeColors } from "../types";
 import { DEFAULT_COMBAT } from "../types";
 import { linkProfile, toCombatants, writePatch } from "./items";
 import { receiveRolls, shareRolls } from "./rolls";
@@ -21,6 +21,24 @@ function toTheme(theme: Theme): ThemeColors {
 }
 
 const toInfo = (p: Pick<Player, "id" | "name" | "role">): PlayerInfo => ({ id: p.id, name: p.name, role: p.role });
+
+/** GM: writes token values directly. */
+async function writePatches(patches: Patches): Promise<void> {
+  const ids = Object.keys(patches);
+  if (ids.length === 0) return;
+  await OBR.scene.items.updateItems(ids, (drafts) => {
+    for (const draft of drafts) writePatch(draft, patches[draft.id]);
+  });
+}
+
+/** Player: asks the GM's client for each change, with only the values a player may change. */
+async function requestPatches(patches: Patches): Promise<void> {
+  await Promise.all(
+    Object.entries(patches).map(([itemId, patch]) =>
+      OBR.broadcast.sendMessage(CH_REQUEST, { itemId, patch: playerFields(patch) }, { destination: "REMOTE" }),
+    ),
+  );
+}
 
 export async function createObrBackend(): Promise<Backend> {
   await new Promise<void>((resolve) => OBR.onReady(resolve));
@@ -92,23 +110,7 @@ export async function createObrBackend(): Promise<Backend> {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async patchCombatants(patches) {
-      const ids = Object.keys(patches);
-      if (ids.length === 0) return;
-      if (state.me.role === "GM") {
-        await OBR.scene.items.updateItems(ids, (drafts) => {
-          for (const draft of drafts) writePatch(draft, patches[draft.id]);
-        });
-        return;
-      }
-      await Promise.all(
-        ids.map((itemId) => {
-          const { initiative, bonus } = patches[itemId];
-          const patch = { ...(initiative !== undefined ? { initiative } : {}), ...(bonus !== undefined ? { bonus } : {}) };
-          return OBR.broadcast.sendMessage(CH_REQUEST, { itemId, patch }, { destination: "REMOTE" });
-        }),
-      );
-    },
+    patchCombatants: (patches) => (state.me.role === "GM" ? writePatches(patches) : requestPatches(patches)),
     async getSelection() {
       return (await OBR.player.getSelection()) ?? [];
     },

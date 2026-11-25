@@ -203,6 +203,37 @@ export function sanitizeProfile(raw: unknown): Profile | null {
   return profile && { ...profile, id: isHomebrew(profile.id) ? profile.id : newHomebrewId() };
 }
 
+const objectOrEmpty = (value: unknown) => (isObject(value) ? value : {});
+const listUpTo = (value: unknown, max: number): unknown[] => (Array.isArray(value) ? value.slice(0, max) : []);
+
+/** Bonuses kept within range; entries that are not numbers are left out. */
+function limitBonuses(raw: unknown, keys: readonly string[], min: number, max: number): Record<string, number> {
+  const input = objectOrEmpty(raw);
+  const bonuses: Record<string, number> = {};
+  for (const key of keys) {
+    const bonus = clampInt(input[key], min, max);
+    if (bonus !== null) bonuses[key.slice(0, 40)] = bonus;
+  }
+  return bonuses;
+}
+
+function limitDamage(raw: unknown): DamageRoll[] {
+  return listUpTo(raw, 12).flatMap((roll) =>
+    isObject(roll) && text(roll.notation, 40) ? [{ notation: text(roll.notation, 40), type: text(roll.type, 30) }] : [],
+  );
+}
+
+function limitFeature(raw: unknown): Feature[] {
+  if (!isObject(raw)) return [];
+  return [{ name: text(raw.name, 120), text: text(raw.text, 6000), hit: clampInt(raw.hit, -20, 50), damage: limitDamage(raw.damage) }];
+}
+
+function limitSection(raw: unknown): Section[] {
+  if (!isObject(raw)) return [];
+  const features = listUpTo(raw.features, 60).flatMap(limitFeature);
+  return features.length > 0 ? [{ title: text(raw.title, 60) || t("sec.traits"), features }] : [];
+}
+
 /**
  * The limits every sheet from outside gets, whatever its format: lengths of texts, counts of lists and ranges
  * of numbers. Keeps the id as given. Returns null when it has no name.
@@ -211,30 +242,8 @@ export function limitProfile(raw: unknown): Profile | null {
   if (!isObject(raw)) return null;
   const name = text(raw.name, 120).trim();
   if (name === "") return null;
-  const rawAbilities = isObject(raw.abilities) ? raw.abilities : {};
-  const rawSaves = isObject(raw.saves) ? raw.saves : {};
+  const rawAbilities = objectOrEmpty(raw.abilities);
   const abilities = perAbility((ability) => clampInt(rawAbilities[ability], 1, 30) ?? 10);
-  const saves: Partial<Record<Ability, number>> = {};
-  for (const ability of ABILITIES) {
-    const bonus = clampInt(rawSaves[ability], -20, 30);
-    if (bonus !== null) saves[ability] = bonus;
-  }
-  const skills: Record<string, number> = {};
-  for (const [skill, value] of Object.entries(isObject(raw.skills) ? raw.skills : {}).slice(0, 40)) {
-    const bonus = clampInt(value, -20, 50);
-    if (bonus !== null) skills[skill.slice(0, 40)] = bonus;
-  }
-  const sections: Section[] = (Array.isArray(raw.sections) ? raw.sections : []).slice(0, 12).flatMap((section) => {
-    if (!isObject(section)) return [];
-    const features: Feature[] = (Array.isArray(section.features) ? section.features : []).slice(0, 60).flatMap((feature) => {
-      if (!isObject(feature)) return [];
-      const damage: DamageRoll[] = (Array.isArray(feature.damage) ? feature.damage : []).slice(0, 12).flatMap((roll) =>
-        isObject(roll) && text(roll.notation, 40) ? [{ notation: text(roll.notation, 40), type: text(roll.type, 30) }] : [],
-      );
-      return [{ name: text(feature.name, 120), text: text(feature.text, 6000), hit: clampInt(feature.hit, -20, 50), damage }];
-    });
-    return features.length > 0 ? [{ title: text(section.title, 60) || t("sec.traits"), features }] : [];
-  });
   return {
     id: text(raw.id, 200),
     name,
@@ -247,10 +256,10 @@ export function limitProfile(raw: unknown): Profile | null {
     hpFormula: text(raw.hpFormula, 60),
     speed: text(raw.speed, 200),
     abilities,
-    saves,
-    skills,
+    saves: limitBonuses(raw.saves, ABILITIES, -20, 30),
+    skills: limitBonuses(raw.skills, Object.keys(objectOrEmpty(raw.skills)).slice(0, 40), -20, 50),
     initiative: clampInt(raw.initiative, -20, 30) ?? abilityModifier(abilities.dex),
-    sections,
+    sections: listUpTo(raw.sections, 12).flatMap(limitSection),
   };
 }
 

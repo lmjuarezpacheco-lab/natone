@@ -20,7 +20,7 @@ const fiveEtools = (monster: Record<string, unknown>) =>
 describe("importing a monster file", () => {
   it("refuses a file over the size limit before reading it, with a message the GM can read", async () => {
     const huge = file("{}", MAX_IMPORT_BYTES + 1);
-    await expect(readImportFile(huge)).rejects.toThrow(/20 MB/);
+    await expect(readImportFile(huge)).rejects.toThrow("pesa más de 20 MB, no se importa");
     expect(huge.reads).toBe(0);
   });
 
@@ -38,6 +38,14 @@ describe("importing a monster file", () => {
     expect(goblin.ac).toBe(99);
     expect(goblin.sections[0].features).toHaveLength(60);
     expect(goblin.sections[0].features[0].text.length).toBe(6000);
+  });
+
+  it("counts the monsters it could not read", async () => {
+    const content = JSON.parse(fiveEtools({}));
+    content.monster.push({ name: "   " }, 3, { name: "Orc", source: "MM", hp: { average: 15 }, str: 16, dex: 12, con: 16, int: 7, wis: 11, cha: 10 });
+    const result = await readImportFile(file(JSON.stringify(content)));
+    expect(result.profiles.map((p) => p.name)).toEqual(["Goblin", "Orc"]);
+    expect(result.skipped).toBe(2);
   });
 
   it("keeps a 5etools monster's own id, so importing it again replaces it", async () => {

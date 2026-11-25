@@ -1,6 +1,6 @@
 import type { Combat, Combatant, Me, Patch, Patches, Settings, Step } from "./types";
 import { DEFAULT_COMBAT, DEFAULT_SETTINGS } from "./types";
-import { clampInt } from "./validate";
+import { clampInt, isObject } from "./validate";
 
 /** Returns an integer from 1 to `sides`. */
 export type Rng = (sides: number) => number;
@@ -165,6 +165,18 @@ export function sanitizePlayerPatch(raw: unknown): Patch | null {
     patch.bonus = bonus;
   }
   return Object.keys(patch).length > 0 ? patch : null;
+}
+
+/** The values of a change that a player may ask for. */
+export function playerFields({ initiative, bonus }: Patch): Patch {
+  return { ...(initiative !== undefined ? { initiative } : {}), ...(bonus !== undefined ? { bonus } : {}) };
+}
+
+/** A player's request to change one token, reduced to what a player may change. Null when it is not valid. */
+export function parsePlayerRequest(raw: unknown): { itemId: string; patch: Patch } | null {
+  if (!isObject(raw) || typeof raw.itemId !== "string") return null;
+  const patch = sanitizePlayerPatch(raw.patch);
+  return patch && { itemId: raw.itemId, patch };
 }
 
 export function readSettings(raw: unknown): Settings {

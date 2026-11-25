@@ -116,6 +116,13 @@ describe("context menu: remove from initiative", () => {
     await vi.waitFor(() => expect(world.sent).toHaveLength(1));
   });
 
+  it("adds tokens that are not in the tracker yet", async () => {
+    world.items.push({ ...token("new", null), metadata: {} });
+    world.menu!.onClick({ items: world.items.filter((item) => item.id === "new") });
+    await vi.waitFor(() => expect(data("new")).toEqual({ active: true, initiative: null, bonus: 0 }));
+    expect(world.sceneMetadata[KEY_COMBAT]).toEqual({ round: 1, activeId: "b" });
+  });
+
   it("only takes the token out when a player removes it: the turn is the GM's to move", async () => {
     world.role = "PLAYER";
     await clickMenu(["b"]);

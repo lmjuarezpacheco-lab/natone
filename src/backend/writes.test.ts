@@ -57,6 +57,11 @@ describe("writeStep", () => {
     expect(world.items[0].metadata[KEY_ITEM]).toMatchObject({ initiative: 15 });
   });
 
+  it("writes only the combat when no token changes", async () => {
+    expect(await writeStep({ combat: { round: 1, activeId: "b" }, patches: {} }, { round: 1, activeId: "a" })).toBe(true);
+    expect(world.writes).toBe(1);
+  });
+
   it("applies the same step once when it is sent twice", async () => {
     const step = { combat: { round: 1, activeId: "b" }, patches: {} };
     const from = { round: 1, activeId: "a" };

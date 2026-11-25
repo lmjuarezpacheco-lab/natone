@@ -1,6 +1,6 @@
 // Runs in every client for as long as the room is open, even with the panel closed.
 import OBR from "@owlbear-rodeo/sdk";
-import { ownerOf, readItemData, setActive, toCombatants, writePatch } from "./backend/items";
+import { ownsTrackedToken, setActive, toCombatants, writePatch, readItemData } from "./backend/items";
 import { syncTurnMarker } from "./backend/turnMarker";
 import { receiveRolls, shareRolls } from "./backend/rolls";
 import { writeStep } from "./backend/writes";
@@ -9,7 +9,7 @@ import { initiativeEntries } from "./dice/entry";
 import { cryptoRng } from "./dice/notation";
 import { appendHistory } from "./history";
 import { t } from "./i18n";
-import { readCombat, readSettings, removeFromTracker, sanitizePlayerPatch } from "./logic";
+import { parsePlayerRequest, readCombat, readSettings, removeFromTracker } from "./logic";
 import { loadPrefs } from "./prefs";
 
 const asset = (file: string) => new URL(`${import.meta.env.BASE_URL}${file}`, location.origin).href;
@@ -78,24 +78,20 @@ async function removeFromMenu(ids: string[]): Promise<void> {
  */
 async function handleRequest(event: { data: unknown; connectionId: string }): Promise<void> {
   if ((await OBR.player.getRole()) !== "GM") return;
-  if (typeof event.data !== "object" || event.data === null) return;
-  const { itemId, patch: rawPatch } = event.data as { itemId?: unknown; patch?: unknown };
-  const patch = sanitizePlayerPatch(rawPatch);
-  if (typeof itemId !== "string" || !patch) return;
+  const request = parsePlayerRequest(event.data);
+  if (!request) return;
 
   const [roomMetadata, players, items] = await Promise.all([
     OBR.room.getMetadata(),
     OBR.party.getPlayers(),
-    OBR.scene.items.getItems([itemId]),
+    OBR.scene.items.getItems([request.itemId]),
   ]);
   if (!readSettings(roomMetadata[KEY_SETTINGS]).playersEditOwn) return;
   const sender = players.find((player) => player.connectionId === event.connectionId);
-  const item = items[0];
-  const data = item ? readItemData(item) : null;
-  if (!sender || !item || !data?.active || ownerOf(item, data) !== sender.id) return;
+  if (!sender || !items[0] || !ownsTrackedToken(items[0], sender.id)) return;
 
-  await OBR.scene.items.updateItems([itemId], (drafts) => {
-    for (const draft of drafts) writePatch(draft, patch);
+  await OBR.scene.items.updateItems([request.itemId], (drafts) => {
+    for (const draft of drafts) writePatch(draft, request.patch);
   });
 }
 

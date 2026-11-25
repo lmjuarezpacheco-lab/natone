@@ -57,4 +57,23 @@ describe("rolls shared by other clients", () => {
       expect(parseRolls({ ...sent, modifier }, ana), String(modifier)).toEqual([]);
     }
   });
+
+  it("accepts the edges: a face of 1, 64 dice and a modifier of 999", () => {
+    const ones = Array.from({ length: 64 }, () => ({ sides: 6, value: 1 }));
+    expect(parseRolls({ ...sent, dice: ones, modifier: 999 }, ana)[0].total).toBe(64 + 999);
+    expect(parseRolls({ ...sent, dice: [...ones, { sides: 6, value: 1 }] }, ana)).toEqual([]);
+  });
+
+  it("keeps a label and the hidden mark, cuts long texts from the start, and drops what is not text", () => {
+    const long = "a".repeat(30) + "b".repeat(70);
+    const roll = parseRoll({ ...sent, id: long, playerId: long, playerName: long, label: long, hidden: true })!;
+    expect(roll.id).toBe(long.slice(0, 64));
+    expect(roll.playerId).toBe(long.slice(0, 64));
+    expect(roll.playerName).toBe(long.slice(0, 60));
+    expect(roll.label).toBe(long.slice(0, 80));
+    expect(roll.hidden).toBe(true);
+    for (const label of ["", 7]) expect(parseRoll({ ...sent, label })).not.toHaveProperty("label");
+    expect(parseRoll({ ...sent, hidden: "yes" })?.hidden).toBe(false);
+  });
 });
+
