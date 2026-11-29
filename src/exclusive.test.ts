@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exclusive } from "./exclusive";
+import { REPEAT_GAP_MS, exclusive, isRepeat } from "./exclusive";
 
 /** A task that finishes when the test says so. */
 function pending() {
@@ -37,5 +37,57 @@ describe("exclusive", () => {
     let ran = false;
     await run(async () => void (ran = true));
     expect(ran).toBe(true);
+  });
+});
+
+describe("isRepeat", () => {
+  const last = { key: "next", endedAt: 1000 };
+  it("is a repeat when the same control is clicked again less than the gap after its run ended", () => {
+    expect(isRepeat(last, "next", 1000)).toBe(true);
+    expect(isRepeat(last, "next", 1000 + REPEAT_GAP_MS - 1)).toBe(true);
+  });
+  it("is a new click once the gap has passed, on another control, or with nothing run yet", () => {
+    expect(isRepeat(last, "next", 1000 + REPEAT_GAP_MS)).toBe(false);
+    expect(isRepeat(last, "previous", 1001)).toBe(false);
+    expect(isRepeat(null, "next", 1001)).toBe(false);
+  });
+});
+
+describe("exclusive with a control name", () => {
+  it("counts a double click on the same button as one action, even when the first run already ended", async () => {
+    let now = 0;
+    const run = exclusive(() => {}, () => now);
+    let calls = 0;
+    const task = async () => void (calls += 1);
+    await run(task, "next");
+    now = 150;
+    await run(task, "next");
+    expect(calls).toBe(1);
+    await run(task, "restart");
+    expect(calls).toBe(2);
+    now = 150 + REPEAT_GAP_MS;
+    await run(task, "next");
+    expect(calls).toBe(3);
+  });
+
+  it("measures the gap from the end of the run, not from the click", async () => {
+    let now = 0;
+    const run = exclusive(() => {}, () => now);
+    let calls = 0;
+    await run(async () => {
+      calls += 1;
+      now = 1000;
+    }, "next");
+    now = 1000 + REPEAT_GAP_MS - 1;
+    await run(async () => void (calls += 1), "next");
+    expect(calls).toBe(1);
+  });
+
+  it("never holds back a task without a control name", async () => {
+    const run = exclusive(() => {}, () => 0);
+    let calls = 0;
+    await run(async () => void (calls += 1));
+    await run(async () => void (calls += 1));
+    expect(calls).toBe(2);
   });
 });

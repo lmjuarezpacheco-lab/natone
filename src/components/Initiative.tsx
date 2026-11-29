@@ -39,7 +39,8 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
   const isGM = me.role === "GM";
   const [showSettings, setShowSettings] = useState(false);
   const [openRow, setOpenRow] = useState<string | null>(null);
-  // One roll or write at a time: a second click while the first one runs is dropped.
+  // One roll or write at a time: a second click while the first one runs is dropped, and so is the second click
+  // of a double click on a turn button that arrives just after the first one finished.
   const [busy, setBusy] = useState(false);
   const [guard] = useState(() => exclusive(setBusy));
   const locked = rolling || busy;
@@ -58,17 +59,17 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
     backend.sendRolls(initiativeEntries(me, targets, patches));
   /** Throws the d20s a step needs, in the tray when it is open, then writes the step built from those faces. */
   // The step is built from this render's combat. If the room moved on while the dice rolled, nothing is written.
-  const run = (build: (rng: Rng) => Step) =>
+  const run = (build: (rng: Rng) => Step, control?: string) =>
     guard(async () => {
       if (rolling) return;
       const faces = await throwD20s(throwDice, countRolls(build));
       const step = build(feedRng(faces, cryptoRng));
       if (await backend.applyStep(step, combat)) logRolls(combatants, step.patches);
-    });
-  const next = () => run((rng) => nextTurn(combatants, combat, settings, rng));
-  const previous = () => backend.setCombat(previousTurn(combatants, combat, settings));
+    }, control);
+  const next = () => run((rng) => nextTurn(combatants, combat, settings, rng), "next");
+  const previous = () => guard(() => backend.setCombat(previousTurn(combatants, combat, settings)), "previous");
   /** Back to round 1 with the same people; with automatic re-roll, missing values are rolled first. */
-  const restart = () => run((rng) => startCombat(combatants, settings, rng));
+  const restart = () => run((rng) => startCombat(combatants, settings, rng), "restart");
   /** Takes a token out of the tracker. When it had the turn, the turn moves on in the same step. */
   const remove = (id: string) => run((rng) => removeFromTracker(combatants, combat, settings, [id], rng));
   // A round number without anyone in the tracker means nothing, and the tracker hid every button that could
@@ -85,7 +86,7 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
       const patches = rollPatches(combatants, feedRng(faces, cryptoRng), onlyMissing);
       await backend.patchCombatants(patches);
       logRolls(combatants, patches);
-    });
+    }, onlyMissing ? "rollMissing" : "rollAll");
   const rollFor = (c: Combatant) =>
     guard(async () => {
       if (rolling) return;
@@ -271,7 +272,7 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
       {isGM && combatants.length > 0 && (
         <div class="controls">
           <div class="turn-buttons">
-            <button type="button" disabled={!running || waiting} onClick={previous}>
+            <button type="button" disabled={!running || waiting || locked} onClick={previous}>
               {t("init.previous")}
             </button>
             <button type="button" class="primary" disabled={locked} onClick={next}>
