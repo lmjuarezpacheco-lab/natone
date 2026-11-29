@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { initiativeEntries } from "../dice/entry";
 import { exclusive } from "../exclusive";
+import { lostRoll, rollAndApply } from "../rollStep";
 import { signed } from "../format";
 import { cryptoRng } from "../dice/notation";
 import { type ThrowDice, throwD20s } from "../dice/throw";
@@ -44,6 +45,8 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
   // of a double click on a turn button that arrives just after the first one finished.
   const [busy, setBusy] = useState(false);
   const [guard] = useState(() => exclusive(setBusy));
+  // Said when the table refused a step the dice were thrown for.
+  const [notice, setNotice] = useState("");
   const locked = rolling || busy;
 
   // Players do not see hidden tokens. Turn order for the GM uses every combatant.
@@ -59,13 +62,19 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
   const logRolls = (targets: readonly Combatant[], patches: Patches) =>
     backend.sendRolls(initiativeEntries(me, targets, patches));
   /** Throws the d20s a step needs, in the tray when it is open, then writes the step built from those faces. */
-  // The step is built from this render's combat. If the room moved on while the dice rolled, nothing is written.
+  // The step is built from this render's combat. If the room moved on while the dice rolled, nothing is written
+  // and the person who rolled is told, so the dice do not vanish without a word.
   const run = (build: (rng: Rng) => Step, control?: string) =>
     guard(async () => {
       if (rolling) return;
-      const faces = await throwD20s(throwDice, countRolls(build));
-      const step = build(feedRng(faces, cryptoRng));
-      if (await backend.applyStep(step, combat)) logRolls(combatants, step.patches);
+      setNotice("");
+      const result = await rollAndApply(
+        build,
+        (count) => throwD20s(throwDice, count),
+        (step) => backend.applyStep(step, combat),
+      );
+      if (result.applied) logRolls(combatants, result.step.patches);
+      else if (lostRoll(result)) setNotice(t("init.staleRoll"));
     }, control);
   const next = () => run((rng) => nextTurn(combatants, combat, settings, rng), "next");
   const previous = () => guard(() => backend.setCombat(previousTurn(combatants, combat, settings)), "previous");
@@ -132,6 +141,8 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
       </div>
 
       {isGM && showSettings && <SettingsPanel settings={settings} onChange={(s) => backend.setSettings(s)} />}
+
+      {notice && <p class="banner">{notice}</p>}
 
       {waiting && combatants.length > 0 && (
         <p class="banner">
