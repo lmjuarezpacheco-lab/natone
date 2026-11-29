@@ -7,6 +7,7 @@ import {
   previousTurn,
   readSettings,
   removeFromTracker,
+  setTurn,
   rollPatches,
   sanitizePlayerPatch,
   sortCombatants,
@@ -303,5 +304,20 @@ describe("dice notation", () => {
     const pool = parseNotation("2d20")!;
     expect(diceToThrow(pool, "adv")).toEqual([{ sides: 20, qty: 2 }]);
     expect(buildResult(pool, "adv", [{ sides: 20, value: 4 }, { sides: 20, value: 17 }]).total).toBe(21);
+  });
+});
+
+describe("setTurn", () => {
+  const list = [c("a", 20), c("b", 15), c("c", 10)];
+  it("gives the turn to any combatant during a combat in progress and keeps the round", () => {
+    expect(setTurn({ round: 3, activeId: "a" }, list, "c")).toEqual({ combat: { round: 3, activeId: "c" }, patches: {} });
+  });
+  it("can start the turns of a round that waits for values", () => {
+    expect(setTurn({ round: 2, activeId: null }, list, "b").combat).toEqual({ round: 2, activeId: "b" });
+  });
+  it("changes nothing for an id that is not in the tracker, for the one already acting, or without combat", () => {
+    expect(setTurn({ round: 3, activeId: "a" }, list, "gone")).toEqual({ combat: { round: 3, activeId: "a" }, patches: {} });
+    expect(setTurn({ round: 3, activeId: "a" }, list, "a")).toEqual({ combat: { round: 3, activeId: "a" }, patches: {} });
+    expect(setTurn({ round: 0, activeId: null }, list, "b")).toEqual({ combat: { round: 0, activeId: null }, patches: {} });
   });
 });

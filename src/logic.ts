@@ -132,6 +132,15 @@ export function removeFromTracker(
   return { ...nextTurn(remaining, { ...combat, activeId: last.id }, settings, rng), remove };
 }
 
+/**
+ * The GM gives the turn to someone in the tracker, for instance a druid who took another token's shape. The
+ * round stays. Without combat, or for an id that is not in the tracker, nothing changes.
+ */
+export function setTurn(combat: Combat, list: readonly Combatant[], id: string): Step {
+  if (combat.round === 0 || !list.some((c) => c.id === id)) return { combat, patches: {} };
+  return { combat: { ...combat, activeId: id }, patches: {} };
+}
+
 /** True when two combat states are the same turn of the same round. */
 export function sameCombat(a: Combat, b: Combat): boolean {
   return a.round === b.round && a.activeId === b.activeId;

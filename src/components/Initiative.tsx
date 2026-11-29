@@ -17,6 +17,7 @@ import {
   previousTurn,
   removeFromTracker,
   rollPatches,
+  setTurn,
   sortCombatants,
   type Rng,
 } from "../logic";
@@ -72,6 +73,8 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
   const restart = () => run((rng) => startCombat(combatants, settings, rng), "restart");
   /** Takes a token out of the tracker. When it had the turn, the turn moves on in the same step. */
   const remove = (id: string) => run((rng) => removeFromTracker(combatants, combat, settings, [id], rng));
+  /** The GM hands the turn to one combatant, from the combat this render shows. */
+  const giveTurn = (id: string) => guard(() => backend.applyStep(setTurn(combat, combatants, id), combat));
   // A round number without anyone in the tracker means nothing, and the tracker hid every button that could
   // clear it. The round lives in the room, so reinstalling did not help either: the GM clears it here.
   // Removing the last combatant ends combat in the same step; this still covers tokens deleted from the map.
@@ -245,7 +248,14 @@ export function Initiative({ backend, state, throwDice, rolling, onOpenProfile }
                         </button>
                       )}
                       {running && !active && (
-                        <button type="button" onClick={() => backend.setCombat({ ...combat, activeId: c.id })}>
+                        <button
+                          type="button"
+                          disabled={locked}
+                          onClick={() => {
+                            setOpenRow(null);
+                            void giveTurn(c.id);
+                          }}
+                        >
                           {t("init.giveTurn")}
                         </button>
                       )}
