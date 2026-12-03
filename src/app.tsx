@@ -4,10 +4,8 @@ import { Initiative } from "./components/Initiative";
 import { Monsters } from "./components/Monsters";
 import { Tray } from "./components/Tray";
 import { RollLog } from "./components/RollLog";
-import { RollCleared, clearBox, resizeBox, roll3d } from "./dice/box";
-import { throwWithRng } from "./dice/notation";
-import { findTheme } from "./dice/themes";
-import { type DiceGroup, type ThrowDice, matchesThrow } from "./dice/throw";
+import { clearBox, resizeBox } from "./dice/box";
+import { useRoller } from "./dice/useRoller";
 import { t } from "./i18n";
 import { type Prefs, loadPrefs, savePrefs } from "./prefs";
 import type { Backend, State } from "./types";
@@ -60,9 +58,8 @@ export function App({ backend }: { backend: Backend }) {
   const [compact, setCompact] = useState(() => cannotWiden(state.standalone));
   // Some time after closing, the tray is out of the window for good and leaves the accessibility tree.
   const [trayGone, setTrayGone] = useState(!prefs.tray);
-  const [rolling, setRolling] = useState(false);
-  const [trayNotice, setTrayNotice] = useState("");
   const [unread, setUnread] = useState(false);
+  const { throwDice, rolling, notice: trayNotice, setNotice: setTrayNotice, exclusive, pending } = useRoller(prefs, trayOpen);
   const isGM = state.me.role === "GM";
   // The monster library belongs to the GM.
   const tab = selectedTab === "monsters" && !isGM ? "initiative" : selectedTab;
@@ -202,48 +199,6 @@ export function App({ backend }: { backend: Backend }) {
     seenId.current = newestId;
     if (!trayOpen && newestId !== undefined) setUnread(true);
   }, [newestId, trayOpen]);
-
-  // The 3D engine takes one job at a time: a roll that starts before the last one settles would never finish.
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const exclusive = <T,>(job: () => Promise<T>): Promise<T> => {
-    const result = queue.current.then(job, job);
-    queue.current = result.catch(() => {});
-    return result;
-  };
-  const trayOpenNow = useRef(trayOpen);
-  trayOpenNow.current = trayOpen;
-  const prefsNow = useRef(prefs);
-  prefsNow.current = prefs;
-
-  const pending = useRef(0);
-  const throwDice: ThrowDice = (dice: readonly DiceGroup[]) => {
-    // Closed tray: no 3D engine, the answer is immediate.
-    if (!trayOpenNow.current) return Promise.resolve(throwWithRng(dice));
-    // Sample dice from the settings preview give way to a real roll.
-    if (pending.current === 0) clearBox();
-    pending.current += 1;
-    setRolling(true);
-    return exclusive(async () => {
-      try {
-        if (!trayOpenNow.current) return throwWithRng(dice);
-        setTrayNotice("");
-        const theme = findTheme(prefsNow.current.theme);
-        const result = await roll3d("#dice-tray", dice, theme.id, prefsNow.current.themeColor);
-        if (!matchesThrow(dice, result)) throw new Error("unexpected 3D dice result");
-        return result;
-      } catch (error) {
-        // Cleared dice are not a failure of the engine, so there is nothing to tell the user.
-        if (!(error instanceof RollCleared)) {
-          console.warn("3D dice failed, using a plain roll.", error);
-          setTrayNotice(t("tray.fallback"));
-        }
-        return throwWithRng(dice);
-      } finally {
-        pending.current -= 1;
-        setRolling(pending.current > 0);
-      }
-    });
-  };
 
   return (
     <div class={`app ${trayOpen ? "tray-open" : ""} ${trayGone ? "tray-gone" : ""} ${compact ? "compact" : ""}`}>
