@@ -14,6 +14,32 @@ export const isHomebrew = (id: string) => id.startsWith(HOMEBREW_PREFIX);
 export const newHomebrewId = () => `${HOMEBREW_PREFIX}${crypto.randomUUID()}`;
 /** Key range that selects every homebrew sheet in the library. */
 export const HOMEBREW_RANGE: [string, string] = [HOMEBREW_PREFIX, `${HOMEBREW_PREFIX}\uffff`];
+/** Source of the creatures that come with NatOne, and of the editor's copies of them. */
+export const SRD_SOURCE = "SRD 5.2.1";
+
+type Marked = { id: string; basedOn?: string | null };
+/** An edited copy of an SRD creature, made with "Copy and edit". */
+export const isSrdCopy = (sheet: Marked) => isHomebrew(sheet.id) && typeof sheet.basedOn === "string";
+/** A creature made from scratch in the editor, here or in someone else's NatOne. */
+export const isOwnCreature = (sheet: Marked) => isHomebrew(sheet.id) && !isSrdCopy(sheet);
+/** Where a sheet comes from, as the list and the sheet show it. */
+export const sourceLabel = (sheet: Marked & { source: string }) => (isSrdCopy(sheet) ? t("mon.srdCopy") : sheet.source);
+
+/** The mark a sheet made in the editor carries: the SRD creature it copies, or null. A copy keeps the SRD as source. */
+export function withBasedOn<T extends { source: string; basedOn?: string | null }>(sheet: T, basedOn: string | null): T {
+  return { ...sheet, basedOn, source: basedOn === null ? sheet.source : SRD_SOURCE };
+}
+
+/** An editable copy of an included SRD creature. */
+export const copyOfSrd = (profile: Profile): Profile => withBasedOn({ ...profile, id: newHomebrewId() }, profile.id);
+
+/**
+ * Sheets saved before 0.5.0 carry no mark. "Copy and edit" kept the creature's name, so a sheet named like an SRD
+ * creature is taken as a copy of it. `srdIdsByName` has the names in lower case.
+ */
+export function legacyBasedOn(name: string, srdIdsByName: ReadonlyMap<string, string>): string | null {
+  return srdIdsByName.get(name.trim().toLocaleLowerCase()) ?? null;
+}
 
 /** The editor works on text fields. Empty text means "not set" or "use the default". */
 export interface FeatureDraft {
@@ -141,8 +167,21 @@ function readDamage(text: string, featureName: string, errors: string[]): Damage
   return rolls;
 }
 
+/** What a sheet keeps from outside the editor fields: its id, its source and the SRD creature it copies, if any. */
+export interface SheetBase {
+  id: string;
+  source: string;
+  basedOn: string | null;
+}
+
 /** Builds a sheet from the editor fields. `profile` is null when any field is wrong. */
-export function draftToProfile(draft: Draft, id: string, source: string): { profile: Profile | null; errors: string[] } {
+export function draftToProfile(draft: Draft, base: SheetBase): { profile: Profile | null; errors: string[] } {
+  const { profile, errors } = buildProfile(draft, base);
+  return { profile: errors.length === 0 ? profile : null, errors };
+}
+
+/** Builds a sheet from the editor fields even when some are wrong, for a preview: wrong values are left out. */
+export function buildProfile(draft: Draft, { id, source, basedOn }: SheetBase): { profile: Profile; errors: string[] } {
   const errors: string[] = [];
   const name = draft.name.trim();
   if (name === "") errors.push(t("hb.nameRequired"));
@@ -188,8 +227,9 @@ export function draftToProfile(draft: Draft, id: string, source: string): { prof
     skills: readSkills(draft.skills, errors),
     initiative: readInt(draft.initiative, t("ed.initiative"), -20, 30, errors) ?? abilityModifier(abilities.dex),
     sections,
+    basedOn,
   };
-  return { profile: errors.length === 0 ? profile : null, errors };
+  return { profile, errors };
 }
 
 // --- Backup file ---------------------------------------------------------------------------
@@ -260,11 +300,23 @@ export function limitProfile(raw: unknown): Profile | null {
     skills: limitBonuses(raw.skills, Object.keys(objectOrEmpty(raw.skills)).slice(0, 40), -20, 50),
     initiative: clampInt(raw.initiative, -20, 30) ?? abilityModifier(abilities.dex),
     sections: listUpTo(raw.sections, 12).flatMap(limitSection),
+    basedOn: limitBasedOn(raw.basedOn),
   };
 }
 
+/** The mark from a file: an SRD id, null for a creature of its own, or undefined when the file is older or wrong. */
+function limitBasedOn(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  return typeof value === "string" && value.startsWith("srd:") && value.length <= 200 ? value : undefined;
+}
+
+/**
+ * The NatOne file. One with edited SRD copies carries the attribution the SRD's licence asks for, so whoever
+ * receives it knows where those creatures come from.
+ */
 export function buildBackup(profiles: readonly Profile[]): string {
-  return JSON.stringify({ natone: FILE_VERSION, profiles }, null, 2);
+  const attribution = profiles.some(isSrdCopy) ? { attribution: t("file.srdAttribution") } : {};
+  return JSON.stringify({ natone: FILE_VERSION, ...attribution, profiles }, null, 2);
 }
 
 export function isBackup(json: unknown): boolean {

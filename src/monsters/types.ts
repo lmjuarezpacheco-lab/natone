@@ -40,6 +40,11 @@ export interface Profile {
   skills: Record<string, number>;
   initiative: number;
   sections: Section[];
+  /**
+   * Only on sheets made in the editor: the SRD creature the sheet is an edited copy of ("srd:..."), or null
+   * for a creature made from scratch. Sheets saved before 0.5.0 have neither; the library sorts them out.
+   */
+  basedOn?: string | null;
 }
 
 /** Small record for listing and searching without loading full sheets. */
@@ -49,6 +54,7 @@ export interface ProfileSummary {
   source: string;
   kind: string;
   cr: string;
+  basedOn?: string | null;
 }
 
 export function abilityModifier(score: number): number {
@@ -56,6 +62,6 @@ export function abilityModifier(score: number): number {
 }
 
 export function summarize(profile: Profile): ProfileSummary {
-  const { id, name, source, kind, cr } = profile;
-  return { id, name, source, kind, cr };
+  const { id, name, source, kind, cr, basedOn } = profile;
+  return basedOn === undefined ? { id, name, source, kind, cr } : { id, name, source, kind, cr, basedOn };
 }

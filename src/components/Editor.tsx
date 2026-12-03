@@ -23,31 +23,18 @@ interface Props {
 
 const abilityLabel = (ability: Ability) => t(`ability.${ability}`);
 
+/** The panel's editor: the fields, then the save button. Nothing is stored until the sheet is valid. */
 export function Editor({ initial, onSave, onCancel }: Props) {
   const [draft, setDraft] = useState<Draft>(() => (initial ? profileToDraft(initial) : emptyDraft()));
   const [errors, setErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
-  const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
-  const setFeature = (index: number, patch: Partial<FeatureDraft>) =>
-    setDraft((current) => ({
-      ...current,
-      features: current.features.map((feature, i) => (i === index ? { ...feature, ...patch } : feature)),
-    }));
-
-  const field = (key: "name" | "kind" | "cr" | "ac" | "acNote" | "hp" | "hpFormula" | "speed" | "initiative" | "skills") => ({
-    value: draft[key],
-    onInput: (e: { currentTarget: HTMLInputElement }) => set({ [key]: e.currentTarget.value }),
-  });
-
-  const modifierOf = (ability: Ability) => {
-    const score = Number(draft.abilities[ability]);
-    return Number.isFinite(score) && draft.abilities[ability].trim() !== "" ? abilityModifier(score) : 0;
-  };
-
   const save = async () => {
-    const id = initial?.id ?? newHomebrewId();
-    const result = draftToProfile(draft, id, initial?.source ?? HOMEBREW_SOURCE);
+    const result = draftToProfile(draft, {
+      id: initial?.id ?? newHomebrewId(),
+      source: initial?.source ?? HOMEBREW_SOURCE,
+      basedOn: initial?.basedOn ?? null,
+    });
     setErrors(result.errors);
     if (!result.profile) return;
     setSaving(true);
@@ -58,9 +45,6 @@ export function Editor({ initial, onSave, onCancel }: Props) {
       setSaving(false);
     }
   };
-
-  // Sections of an imported sheet may have titles the editor does not offer by default.
-  const sectionOptions = [...SECTION_TITLES, ...draft.features.map((f) => f.section)].filter((t, i, all) => all.indexOf(t) === i);
 
   return (
     <form
@@ -78,6 +62,57 @@ export function Editor({ initial, onSave, onCancel }: Props) {
         </button>
       </div>
 
+      <EditorFields draft={draft} onChange={setDraft} />
+
+      {errors.length > 0 && <ErrorList errors={errors} />}
+      <button type="submit" class="primary wide" disabled={saving}>
+        {saving ? t("ed.saving") : t("ed.save")}
+      </button>
+    </form>
+  );
+}
+
+/** What is wrong in the fields, one line each. */
+export function ErrorList({ errors }: { errors: readonly string[] }) {
+  return (
+    <ul class="banner error-list" role="alert">
+      {errors.map((error) => (
+        <li key={error}>{error}</li>
+      ))}
+    </ul>
+  );
+}
+
+interface FieldsProps {
+  draft: Draft;
+  /** Gets a change to apply to the current draft, so fast typing never loses a keystroke. */
+  onChange: (update: (current: Draft) => Draft) => void;
+}
+
+/** Every field of a sheet. The panel's editor and the creature workshop on the website both use them. */
+export function EditorFields({ draft, onChange }: FieldsProps) {
+  const set = (patch: Partial<Draft>) => onChange((current) => ({ ...current, ...patch }));
+  const setFeature = (index: number, patch: Partial<FeatureDraft>) =>
+    onChange((current) => ({
+      ...current,
+      features: current.features.map((feature, i) => (i === index ? { ...feature, ...patch } : feature)),
+    }));
+
+  const field = (key: "name" | "kind" | "cr" | "ac" | "acNote" | "hp" | "hpFormula" | "speed" | "initiative" | "skills") => ({
+    value: draft[key],
+    onInput: (e: { currentTarget: HTMLInputElement }) => set({ [key]: e.currentTarget.value }),
+  });
+
+  const modifierOf = (ability: Ability) => {
+    const score = Number(draft.abilities[ability]);
+    return Number.isFinite(score) && draft.abilities[ability].trim() !== "" ? abilityModifier(score) : 0;
+  };
+
+  // Sections of an imported sheet may have titles the editor does not offer by default.
+  const sectionOptions = [...SECTION_TITLES, ...draft.features.map((f) => f.section)].filter((t, i, all) => all.indexOf(t) === i);
+
+  return (
+    <>
       <label class="f">
         {t("ed.name")}
         <input type="text" {...field("name")} />
@@ -133,7 +168,10 @@ export function Editor({ initial, onSave, onCancel }: Props) {
               inputMode="numeric"
               aria-label={t("ed.scoreOf", { ability: abilityLabel(ability) })}
               value={draft.abilities[ability]}
-              onInput={(e) => set({ abilities: { ...draft.abilities, [ability]: e.currentTarget.value } })}
+              onInput={(e) => {
+                const value = e.currentTarget.value;
+                onChange((current) => ({ ...current, abilities: { ...current.abilities, [ability]: value } }));
+              }}
             />
             <input
               type="text"
@@ -141,7 +179,10 @@ export function Editor({ initial, onSave, onCancel }: Props) {
               aria-label={t("ed.saveOf", { ability: abilityLabel(ability) })}
               placeholder={`${t("mon.saveShort")} ${signed(modifierOf(ability))}`}
               value={draft.saves[ability]}
-              onInput={(e) => set({ saves: { ...draft.saves, [ability]: e.currentTarget.value } })}
+              onInput={(e) => {
+                const value = e.currentTarget.value;
+                onChange((current) => ({ ...current, saves: { ...current.saves, [ability]: value } }));
+              }}
             />
           </div>
         ))}
@@ -171,7 +212,7 @@ export function Editor({ initial, onSave, onCancel }: Props) {
               type="button"
               class="ghost danger"
               aria-label={t("ed.removeFeature", { name: feature.name || t("ed.featureFallback") })}
-              onClick={() => set({ features: draft.features.filter((_, i) => i !== index) })}
+              onClick={() => onChange((current) => ({ ...current, features: current.features.filter((_, i) => i !== index) }))}
             >
               {t("common.remove")}
             </button>
@@ -209,21 +250,10 @@ export function Editor({ initial, onSave, onCancel }: Props) {
       ))}
       <button
         type="button"
-        onClick={() => set({ features: [...draft.features, emptyFeature(draft.features.at(-1)?.section)] })}
+        onClick={() => onChange((current) => ({ ...current, features: [...current.features, emptyFeature(current.features.at(-1)?.section)] }))}
       >
         {t("ed.addFeature")}
       </button>
-
-      {errors.length > 0 && (
-        <ul class="banner error-list" role="alert">
-          {errors.map((error) => (
-            <li key={error}>{error}</li>
-          ))}
-        </ul>
-      )}
-      <button type="submit" class="primary wide" disabled={saving}>
-        {saving ? t("ed.saving") : t("ed.save")}
-      </button>
-    </form>
+    </>
   );
 }

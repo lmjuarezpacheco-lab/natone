@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { makeEntry } from "../dice/entry";
-import { type Adv, type Pool, diceToThrow, parseNotation } from "../dice/notation";
 import type { ThrowDice } from "../dice/throw";
 import { signed } from "../format";
-import { type Key, plural, t } from "../i18n";
-import { HOMEBREW_SOURCE, buildBackup, isHomebrew, newHomebrewId } from "../monsters/homebrew";
+import { plural, t } from "../i18n";
+import { copyOfSrd, isHomebrew, isOwnCreature, isSrdCopy, sourceLabel } from "../monsters/homebrew";
+import { creatureFile, download, homebrewFile } from "../monsters/exportFile";
 import { readImportFile } from "../monsters/importFile";
 import { clearLibrary, deleteProfile, getProfile, isBuiltIn, listHomebrew, listSummaries, saveProfiles } from "../monsters/library";
-import { ABILITIES, type Ability, type Feature, type Profile, type ProfileSummary, abilityModifier } from "../monsters/types";
-import type { Backend, RollEntry, State } from "../types";
+import type { Profile, ProfileSummary } from "../monsters/types";
+import type { Backend, State } from "../types";
 import { Editor } from "./Editor";
-import { Help } from "./Help";
-import { RollLine } from "./RollLine";
+import { ExportAsk } from "./ExportAsk";
+import { SheetView } from "./Sheet";
 
 interface Props {
   backend: Backend;
@@ -25,9 +24,6 @@ interface Props {
 }
 
 const LIST_LIMIT = 80;
-const abilityLabel = (ability: Ability) => t(`ability.${ability}`);
-const ADV_LABEL: Record<Adv, Key> = { normal: "adv.normal", adv: "dice.advantage", dis: "dice.disadvantage" };
-const d20 = (modifier: number): Pool => ({ counts: { 20: 1 }, modifier });
 
 export function Monsters({ backend, state, throwDice, rolling, openId, onOpen }: Props) {
   const [summaries, setSummaries] = useState<ProfileSummary[] | null>(null);
@@ -35,6 +31,7 @@ export function Monsters({ backend, state, throwDice, rolling, openId, onOpen }:
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
+  const [askExport, setAskExport] = useState(false);
   /** Sheet being edited, "new" for a blank one, or null when the editor is closed. */
   const [editing, setEditing] = useState<Profile | "new" | null>(null);
   /** Changes after a save, so an open sheet reloads. */
@@ -73,15 +70,13 @@ export function Monsters({ backend, state, throwDice, rolling, openId, onOpen }:
     return <p class="empty">{t("mon.storageBlocked")}</p>;
   }
 
-  const exportHomebrew = async () => {
-    const sheets = await listHomebrew();
-    const url = URL.createObjectURL(new Blob([buildBackup(sheets)], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "natone-homebrew.json";
-    link.click();
-    URL.revokeObjectURL(url);
-    setStatus(plural(sheets.length, "mon.exportedOne", "mon.exportedMany", { n: sheets.length }));
+  const copies = (summaries ?? []).filter(isSrdCopy).length;
+  const ownCreatures = (summaries ?? []).filter(isOwnCreature).length;
+  const exportHomebrew = async (withCopies: boolean) => {
+    setAskExport(false);
+    const file = homebrewFile(await listHomebrew(), withCopies);
+    download(file);
+    setStatus(plural(file.count, "mon.exportedOne", "mon.exportedMany", { n: file.count }));
   };
 
   if (editing !== null) {
@@ -122,7 +117,11 @@ export function Monsters({ backend, state, throwDice, rolling, openId, onOpen }:
 
   const needle = query.trim().toLowerCase();
   const matches = (summaries ?? []).filter(
-    (s) => needle === "" || s.name.toLowerCase().includes(needle) || s.source.toLowerCase() === needle || (needle === "srd" && isBuiltIn(s.id)),
+    (s) =>
+      needle === "" ||
+      s.name.toLowerCase().includes(needle) ||
+      s.source.toLowerCase() === needle ||
+      (needle === "srd" && (isBuiltIn(s.id) || isSrdCopy(s))),
   );
   /** Sheets stored in this browser; the included ones cannot be deleted. */
   const own = (summaries ?? []).filter((s) => !isBuiltIn(s.id)).length;
@@ -175,7 +174,7 @@ export function Monsters({ backend, state, throwDice, rolling, openId, onOpen }:
                   <span class="owner">
                     {s.cr !== "" && `CR ${s.cr} · `}
                     {s.kind}
-                    {s.source && ` · ${s.source}`}
+                    {s.source && ` · ${sourceLabel(s)}`}
                   </span>
                 </button>
               </li>
@@ -186,10 +185,13 @@ export function Monsters({ backend, state, throwDice, rolling, openId, onOpen }:
           )}
           {summaries && matches.length === 0 && <p class="empty">{t("mon.noResults")}</p>}
           {summaries && summaries.some((s) => isBuiltIn(s.id)) && <p class="hint">{t("mon.srdIncluded")}</p>}
+          {askExport && (
+            <ExportAsk copies={copies} own={ownCreatures} onExport={(withCopies) => void exportHomebrew(withCopies)} onCancel={() => setAskExport(false)} />
+          )}
           {summaries && own > 0 && (
             <div class="minor-buttons">
-              {summaries.some((s) => isHomebrew(s.id)) && (
-                <button type="button" class="ghost" onClick={exportHomebrew}>
+              {copies + ownCreatures > 0 && !askExport && (
+                <button type="button" class="ghost" onClick={() => (copies > 0 ? setAskExport(true) : void exportHomebrew(false))}>
                   {t("mon.export")}
                 </button>
               )}
@@ -235,13 +237,9 @@ interface SheetProps {
   onEdit: (profile: Profile) => void;
 }
 
+/** The panel's sheet: loads it from the library, with back, edit, delete, assign and export around it. */
 function Sheet({ id, backend, state, throwDice, rolling, onBack, onDeleted, onEdit }: SheetProps) {
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
-  const [adv, setAdv] = useState<Adv>("normal");
-  const [crit, setCrit] = useState(false);
-  const [hidden, setHidden] = useState(false);
-  const [last, setLast] = useState<RollEntry | null>(null);
-  const [status, setStatus] = useState("");
 
   useEffect(() => {
     getProfile(id)
@@ -261,229 +259,63 @@ function Sheet({ id, backend, state, throwDice, rolling, onBack, onDeleted, onEd
     );
   }
 
-  const roll = async (label: string, pool: Pool, withAdv: boolean) => {
-    // One roll at a time while dice are in the tray.
-    if (rolling) return;
-    const mode = withAdv ? adv : "normal";
-    const thrown = await throwDice(diceToThrow(pool, mode));
-    const entry = makeEntry(state.me, pool, mode, thrown, { label: `${profile.name} · ${label}`, hidden });
-    setLast(entry);
-    backend.sendRolls([entry]);
-  };
-  const rollDamage = (feature: Feature, notation: string) => {
-    const pool = parseNotation(notation);
-    if (!pool) return;
-    const counts = crit ? Object.fromEntries(Object.entries(pool.counts).map(([sides, n]) => [sides, n * 2])) : pool.counts;
-    void roll(`${feature.name}${crit ? ` (${t("roll.critical")})` : ""}`, { ...pool, counts }, false);
-  };
   const assign = async () => {
     const ids = await backend.getSelection();
-    if (ids.length === 0) {
-      setStatus(t("mon.selectFirst"));
-      return;
-    }
+    if (ids.length === 0) return t("mon.selectFirst");
     const changed = await backend.assignProfile(ids, profile.id, profile.initiative);
-    setStatus(
-      changed > 0
-        ? plural(changed, "mon.assignedOne", "mon.assignedMany", { n: changed, bonus: signed(profile.initiative) })
-        : t("mon.noTokens"),
-    );
+    return changed > 0 ? plural(changed, "mon.assignedOne", "mon.assignedMany", { n: changed, bonus: signed(profile.initiative) }) : t("mon.noTokens");
+  };
+  const exportOne = () => {
+    const file = creatureFile(profile);
+    download(file);
+    return t("mon.exportedFile", { file: file.name });
   };
 
-  const hpPool = parseNotation(profile.hpFormula);
-  const builtIn = isBuiltIn(profile.id);
+  const toolbar = (
+    <div class="statusbar">
+      <button type="button" class="ghost" onClick={onBack}>
+        {t("mon.back")}
+      </button>
+      <span>
+        {isBuiltIn(profile.id) ? (
+          // Included sheets are read-only: editing makes a copy that remembers which creature it was.
+          <button type="button" class="ghost" onClick={() => onEdit(copyOfSrd(profile))}>
+            {t("mon.editCopy")}
+          </button>
+        ) : (
+          <>
+            <button type="button" class="ghost" onClick={() => onEdit(profile)}>
+              {t("mon.edit")}
+            </button>
+            <button
+              type="button"
+              class="ghost danger"
+              onClick={async () => {
+                await deleteProfile(profile.id);
+                onDeleted();
+              }}
+            >
+              {t("mon.delete")}
+            </button>
+          </>
+        )}
+      </span>
+    </div>
+  );
 
   return (
-    <div class={`monsters sheet ${rolling ? "busy" : ""}`}>
-      <div class="statusbar">
-        <button type="button" class="ghost" onClick={onBack}>
-          {t("mon.back")}
-        </button>
-        <span>
-          {builtIn ? (
-            // Included sheets are read-only: editing makes a homebrew copy.
-            <button type="button" class="ghost" onClick={() => onEdit({ ...profile, id: newHomebrewId(), source: HOMEBREW_SOURCE })}>
-              {t("mon.editCopy")}
-            </button>
-          ) : (
-            <>
-              <button type="button" class="ghost" onClick={() => onEdit(profile)}>
-                {t("mon.edit")}
-              </button>
-              <button
-                type="button"
-                class="ghost danger"
-                onClick={async () => {
-                  await deleteProfile(profile.id);
-                  onDeleted();
-                }}
-              >
-                {t("mon.delete")}
-              </button>
-            </>
-          )}
-        </span>
-      </div>
-
-      <div>
-        <h2 class="sheet-name">{profile.name}</h2>
-        <p class="field-help">
-          {[profile.kind, profile.cr && `CR ${profile.cr}`, profile.source].filter(Boolean).join(" · ")}
-        </p>
-      </div>
-
-      <div class="result" aria-live="polite">
-        {rolling ? (
-          <span class="muted">{t("common.rolling")}</span>
-        ) : last ? (
-          <RollLine roll={last} big />
-        ) : (
-          <span class="muted">{t("mon.prompt")}</span>
-        )}
-      </div>
-
-      <dl class="stat-line">
-        <div>
-          <dt>{t("stat.ac")}</dt>
-          <dd>
-            {profile.ac ?? "–"}
-            {profile.acNote && <small> ({profile.acNote})</small>}
-          </dd>
-        </div>
-        <div>
-          <dt>{t("stat.hp")}</dt>
-          <dd>
-            {profile.hp ?? "–"}{" "}
-            {profile.hpFormula &&
-              (hpPool ? (
-                <button type="button" class="chip" title={t("mon.rollHitPoints")} onClick={() => roll(t("roll.hitPoints"), hpPool, false)}>
-                  {profile.hpFormula}
-                </button>
-              ) : (
-                <small>({profile.hpFormula})</small>
-              ))}
-          </dd>
-        </div>
-        <div>
-          <dt>{t("stat.init")}</dt>
-          <dd>{signed(profile.initiative)}</dd>
-        </div>
-        {profile.speed && (
-          <div class="full">
-            <dt>{t("stat.speed")}</dt>
-            <dd>{profile.speed}</dd>
-          </div>
-        )}
-      </dl>
-
-      <button type="button" onClick={assign}>
-        {t("mon.assign")}
-      </button>
-      {status && <p class="banner">{status}</p>}
-
-      <div class="roll-row">
-        <div class="segmented small" role="group" aria-label={t("dice.advantage")}>
-          {(["normal", "adv", "dis"] as const).map((value) => (
-            <button key={value} type="button" class={adv === value ? "on" : ""} aria-pressed={adv === value} onClick={() => setAdv(value)}>
-              {t(ADV_LABEL[value])}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div class="roll-row">
-        <label class="check">
-          <input type="checkbox" checked={crit} onChange={(e) => setCrit(e.currentTarget.checked)} />
-          {t("mon.critical")}
-          <Help text={t("mon.criticalHelp")} />
-        </label>
-        <label class="check">
-          <input type="checkbox" checked={hidden} onChange={(e) => setHidden(e.currentTarget.checked)} />
-          {t("mon.hiddenRolls")}
-          <Help text={t("mon.hiddenRollsHelp")} />
-        </label>
-      </div>
-
-      <div class="abilities">
-        {ABILITIES.map((ability) => {
-          const modifier = abilityModifier(profile.abilities[ability]);
-          const save = profile.saves[ability] ?? modifier;
-          return (
-            <div class="ability" key={ability}>
-              <span class="ability-name">
-                {abilityLabel(ability)} <small>{profile.abilities[ability]}</small>
-              </span>
-              <button
-                type="button"
-                class="chip"
-                aria-label={t("mon.checkOf", { ability: abilityLabel(ability), bonus: signed(modifier) })}
-                onClick={() => roll(t("roll.check", { ability: abilityLabel(ability) }), d20(modifier), true)}
-              >
-                {signed(modifier)}
-              </button>
-              <button
-                type="button"
-                class={`chip ${ability in profile.saves ? "strong" : ""}`}
-                aria-label={t("mon.saveOf", { ability: abilityLabel(ability), bonus: signed(save) })}
-                onClick={() => roll(t("roll.save", { ability: abilityLabel(ability) }), d20(save), true)}
-              >
-                {t("mon.saveShort")} {signed(save)}
-              </button>
-            </div>
-          );
-        })}
-      </div>
-
-      {Object.keys(profile.skills).length > 0 && (
-        <div class="chips">
-          {Object.entries(profile.skills).map(([skill, bonus]) => (
-            <button key={skill} type="button" class="chip" onClick={() => roll(skill, d20(bonus), true)}>
-              {skill} {signed(bonus)}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {profile.sections.map((section) => (
-        <section key={section.title}>
-          <h3 class="log-title">{section.title}</h3>
-          {section.features.map((feature, index) => (
-            <div class="feature" key={index}>
-              <p>
-                {feature.name && <strong>{feature.name}. </strong>}
-                {feature.text}
-              </p>
-              {(feature.hit !== null || feature.damage.length > 0) && (
-                <div class="chips">
-                  {feature.hit !== null && (
-                    <button type="button" class="chip strong" onClick={() => roll(`${feature.name} (${t("roll.attack")})`, d20(feature.hit!), true)}>
-                      {t("mon.attack", { bonus: signed(feature.hit) })}
-                    </button>
-                  )}
-                  {feature.damage.map((damage, i) =>
-                    parseNotation(damage.notation) ? (
-                      <button key={i} type="button" class="chip" onClick={() => rollDamage(feature, damage.notation)}>
-                        {damage.notation} {damage.type}
-                      </button>
-                    ) : (
-                      <span key={i} class="muted">
-                        {damage.notation} {damage.type}
-                      </span>
-                    ),
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-        </section>
-      ))}
-      {builtIn && (
-        <p class="hint">
-          {t("mon.srdCredit")}{" "}
-          <a href="https://anoobdm.com/natone/legal/#terceros" target="_blank" rel="noopener">
-            {t("mon.srdCreditLink")}
-          </a>
-        </p>
-      )}
-    </div>
+    <SheetView
+      profile={profile}
+      me={state.me}
+      throwDice={throwDice}
+      rolling={rolling}
+      onRolls={(entries) => backend.sendRolls(entries)}
+      toolbar={toolbar}
+      onAssign={assign}
+      canHide
+      // Sheets made in the editor can leave as a file. The included ones are already in every NatOne, and sheets
+      // imported from 5etools are shared with the file they came from.
+      onExport={isHomebrew(profile.id) ? exportOne : undefined}
+    />
   );
 }

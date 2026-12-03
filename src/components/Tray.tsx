@@ -18,10 +18,12 @@ interface Props {
   onNotice: (text: string) => void;
   /** Runs a job on the 3D engine after the one before it has finished. */
   exclusive: <T>(job: () => Promise<T>) => Promise<T>;
+  /** False where nobody else rolls, as in the creature workshop: there is nothing to be told about. */
+  atTable?: boolean;
 }
 
 /** The dice tray: the 3D stage, the personal dice settings behind the gear, and the roll log. */
-export function Tray({ open, prefs, onPrefs, rolls, rolling, notice, onNotice, exclusive }: Props) {
+export function Tray({ open, prefs, onPrefs, rolls, rolling, notice, onNotice, exclusive, atTable = true }: Props) {
   const [showPrefs, setShowPrefs] = useState(false);
   const [used, setUsed] = useState(false);
   const theme = findTheme(prefs.theme);
@@ -99,11 +101,13 @@ export function Tray({ open, prefs, onPrefs, rolls, rolling, notice, onNotice, e
             </label>
           </div>
           {!theme.colorable && <p class="field-help">{t("tray.fixedColor")}</p>}
-          <label class="check">
-            <input type="checkbox" checked={prefs.notify} onChange={(e) => onPrefs({ notify: e.currentTarget.checked })} />
-            {t("tray.notify")}
-            <Help text={t("tray.notifyHelp")} />
-          </label>
+          {atTable && (
+            <label class="check">
+              <input type="checkbox" checked={prefs.notify} onChange={(e) => onPrefs({ notify: e.currentTarget.checked })} />
+              {t("tray.notify")}
+              <Help text={t("tray.notifyHelp")} />
+            </label>
+          )}
           <p class="field-help">{t("tray.private")}</p>
         </div>
       )}

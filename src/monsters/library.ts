@@ -2,7 +2,7 @@
 // The creatures of the SRD 5.2.1 come with the extension: they are read from its files, in the panel's
 // language, and never written to the browser's storage.
 import { lang } from "../i18n";
-import { HOMEBREW_RANGE } from "./homebrew";
+import { HOMEBREW_RANGE, isHomebrew, legacyBasedOn, withBasedOn } from "./homebrew";
 import { type Profile, type ProfileSummary, summarize } from "./types";
 
 /** Sheets that come with the extension. Their ids are the same in both languages. */
@@ -52,14 +52,51 @@ function result<T>(request: IDBRequest<T>): Promise<T> {
 
 /** Every sheet: the ones stored in this browser and the ones that come with the extension. */
 export async function listSummaries(): Promise<ProfileSummary[]> {
-  const db = await open();
-  const [mine, included] = await Promise.all([
-    result<ProfileSummary[]>(db.transaction(SUMMARIES).objectStore(SUMMARIES).getAll()),
-    builtIn().catch(() => [] as Profile[]),
-  ]);
-  const stored = new Set(mine.map((s) => s.id));
-  const all = [...mine, ...included.filter((p) => !stored.has(p.id)).map(summarize)];
+  const [mine, included] = await Promise.all([listStored(), builtIn().catch(() => [] as Profile[])]);
+  const ids = new Set(mine.map((s) => s.id));
+  const all = [...mine, ...included.filter((p) => !ids.has(p.id)).map(summarize)];
   return all.sort((a, b) => a.name.localeCompare(b.name) || a.source.localeCompare(b.source));
+}
+
+/** Only the sheets stored in this browser. The included SRD creatures are not loaded for it. */
+export async function listStored(): Promise<ProfileSummary[]> {
+  const db = await open();
+  const stored = await result<ProfileSummary[]>(db.transaction(SUMMARIES).objectStore(SUMMARIES).getAll());
+  return markLegacy(db, stored);
+}
+
+/**
+ * Sheets made in the editor before 0.5.0 have no basedOn mark. They get it here, once: a sheet named like an SRD
+ * creature becomes a copy of it, any other a creature of its own. If the names cannot load, they wait for next time.
+ */
+async function markLegacy(db: IDBDatabase, stored: ProfileSummary[]): Promise<ProfileSummary[]> {
+  const legacy = stored.filter((s) => isHomebrew(s.id) && s.basedOn === undefined);
+  if (legacy.length === 0) return stored;
+  const names = await srdIdsByName().catch(() => null);
+  if (!names) return stored;
+  const marks = new Map(legacy.map((s) => [s.id, legacyBasedOn(s.name, names)]));
+  const transaction = db.transaction([PROFILES, SUMMARIES], "readwrite");
+  const profiles = transaction.objectStore(PROFILES);
+  for (const [id, basedOn] of marks) {
+    const read = profiles.get(id);
+    read.onsuccess = () => {
+      const profile = read.result as Profile | undefined;
+      if (!profile) return;
+      const marked = withBasedOn(profile, basedOn);
+      profiles.put(marked);
+      transaction.objectStore(SUMMARIES).put(summarize(marked));
+    };
+  }
+  await done(transaction);
+  return stored.map((s) => (marks.has(s.id) ? withBasedOn(s, marks.get(s.id)!) : s));
+}
+
+/** SRD names in lower case, in both languages (the panel may have been in the other one), with their ids. */
+async function srdIdsByName(): Promise<Map<string, string>> {
+  const [es, en] = await Promise.all([import("./srd/es.json"), import("./srd/en.json")]);
+  const names = new Map<string, string>();
+  for (const profile of [...es.default, ...en.default] as Profile[]) names.set(profile.name.trim().toLocaleLowerCase(), profile.id);
+  return names;
 }
 
 export async function getProfile(id: string): Promise<Profile | null> {

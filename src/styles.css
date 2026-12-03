@@ -514,6 +514,36 @@ button.icon:hover:not(:disabled) {
 .minor-buttons .danger {
   margin-left: auto;
 }
+/* A question asked in place, such as whether "Export homebrew" takes the edited SRD copies too. */
+.ask {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--fill);
+}
+.ask p {
+  margin: 0;
+}
+.ask-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* The end of a sheet made in the editor: the file that takes it to another table. */
+.sheet-export {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.sheet-export .banner {
+  margin: 0;
+}
 
 /* Dice */
 .dice {

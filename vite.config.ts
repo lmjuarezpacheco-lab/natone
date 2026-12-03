@@ -88,6 +88,9 @@ export default defineConfig({
         background: "background.html",
         "panel-en": "en/panel.html",
         "background-en": "en/background.html",
+        // The creature workshop that anoobdm.com/natone/taller/ shows in a frame.
+        workshop: "workshop.html",
+        "workshop-en": "en/workshop.html",
       },
     },
   },
