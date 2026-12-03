@@ -58,6 +58,11 @@ export async function listSummaries(): Promise<ProfileSummary[]> {
   return all.sort((a, b) => a.name.localeCompare(b.name) || a.source.localeCompare(b.source));
 }
 
+/** The SRD creatures that come with the extension, by name. The workshop offers them to start a copy from. */
+export async function listBuiltIn(): Promise<ProfileSummary[]> {
+  return (await builtIn()).map(summarize).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Only the sheets stored in this browser. The included SRD creatures are not loaded for it. */
 export async function listStored(): Promise<ProfileSummary[]> {
   const db = await open();

@@ -124,6 +124,172 @@
   border-top: 1px solid var(--line);
 }
 
+/* "Edit an SRD creature": a drawer over the editor, with the rest dimmed. Each creature unfolds in place. */
+.ws-body {
+  position: relative;
+}
+.ws-srd-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  background: rgb(8 12 22 / 0.55);
+  animation: ws-dim 0.18s ease-out;
+}
+.ws-srd {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(620px, 100%);
+  height: 100%;
+  padding: 14px 16px 0;
+  background: var(--paper);
+  border-right: 1px solid var(--line);
+  box-shadow: 18px 0 40px -24px rgb(0 0 0 / 0.9);
+  animation: ws-drawer 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ws-srd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ws-srd-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.ws-srd .hint {
+  margin: 0;
+}
+.ws-srd-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -16px;
+  padding: 2px 16px 16px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fill-2) transparent;
+}
+.ws-srd-scroll > .hint {
+  margin-top: 14px;
+}
+.ws-srd-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.ws-srd-list details {
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--fill);
+  transition: background-color 0.18s ease-out, border-color 0.18s ease-out;
+}
+.ws-srd-list details[open] {
+  border-color: var(--line);
+  background: var(--bg);
+}
+.ws-srd-list summary {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 12px 8px 32px;
+  border-radius: var(--radius);
+  list-style: none;
+  cursor: pointer;
+}
+.ws-srd-list summary::-webkit-details-marker {
+  display: none;
+}
+/* The fold mark: points right while folded, down while open. */
+.ws-srd-list summary::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 15px;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--text-2);
+  border-bottom: 1.5px solid var(--text-2);
+  transform: rotate(-45deg);
+  transition: transform 0.18s ease-out;
+}
+.ws-srd-list details[open] > summary::before {
+  transform: rotate(45deg);
+}
+.ws-srd-list summary:hover {
+  background: var(--fill-2);
+}
+.ws-srd-list .name {
+  font-weight: 600;
+}
+.ws-srd-list .owner {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.ws-srd-list .empty {
+  margin: 4px 12px 12px;
+}
+.ws-srd-preview {
+  display: grid;
+  gap: 10px;
+  padding: 4px 12px 14px;
+}
+.ws-srd-abilities {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+}
+.ws-srd-abilities div {
+  padding: 6px 4px;
+  border-radius: 6px;
+  background: var(--fill);
+  text-align: center;
+}
+.ws-srd-abilities dt {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.ws-srd-abilities dd {
+  margin: 0;
+  font-weight: 600;
+}
+.ws-srd-abilities small,
+.ws-srd-skills {
+  color: var(--text-2);
+}
+.ws-srd-skills,
+.ws-srd-feature {
+  margin: 0;
+  line-height: 1.45;
+}
+.ws-srd-feature + .ws-srd-feature {
+  margin-top: 6px;
+}
+@keyframes ws-dim {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ws-drawer {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-srd-layer,
+  .ws-srd {
+    animation: none;
+  }
+}
+
 /* Medium: the editor, and beside it the tray over the sheet. */
 @media (max-width: 1099px) {
   .ws-body {
@@ -206,5 +372,17 @@
   .ws[data-view="test"] .ws-edit {
     visibility: hidden;
     pointer-events: none;
+  }
+  .ws-srd {
+    width: 100%;
+    padding: 12px 12px 0;
+    border-right: 0;
+  }
+  .ws-srd-scroll {
+    margin: 0 -12px;
+    padding: 2px 12px 16px;
+  }
+  .ws-srd-abilities {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

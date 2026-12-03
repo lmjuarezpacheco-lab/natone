@@ -16,6 +16,7 @@ import {
   HOMEBREW_SOURCE,
   type SheetBase,
   buildProfile,
+  copyOfSrd,
   emptyDraft,
   isBackup,
   isHomebrew,
@@ -27,10 +28,11 @@ import {
 } from "../monsters/homebrew";
 import { MAX_IMPORT_BYTES } from "../monsters/importFile";
 import { deleteProfile, getProfile, listHomebrew, listStored, saveProfiles } from "../monsters/library";
-import { ABILITIES, type ProfileSummary, summarize } from "../monsters/types";
+import { ABILITIES, type Profile, type ProfileSummary, summarize } from "../monsters/types";
 import { type Prefs, loadPrefs, savePrefs } from "../prefs";
 import type { Me, RollEntry } from "../types";
 import { isObject } from "../validate";
+import { SrdPicker } from "./SrdPicker";
 
 /** A creature open in the workshop: where it is stored, and its fields as they are now. */
 interface Open {
@@ -38,7 +40,8 @@ interface Open {
   draft: Draft;
 }
 
-type SaveState = "new" | "saving" | "saved" | "invalid" | "failed";
+/** "copy": an SRD copy just opened, saved with its first change, like a new creature. */
+type SaveState = "new" | "copy" | "saving" | "saved" | "invalid" | "failed";
 type View = "edit" | "test";
 
 const ME: Me = { id: "me", name: t("sample.you"), role: "GM", color: "#7c5cff" };
@@ -129,6 +132,8 @@ export function Workshop() {
   const [askExport, setAskExport] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [view, setView] = useState<View>("edit");
+  const [srdOpen, setSrdOpen] = useState(false);
+  const srdButton = useRef<HTMLButtonElement>(null);
   const [rolls, setRolls] = useState<RollEntry[]>([]);
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
   const { throwDice, rolling, notice, setNotice, exclusive } = useRoller(prefs, true);
@@ -293,6 +298,18 @@ export function Workshop() {
     else startNew();
   };
 
+  const closeSrd = () => {
+    setSrdOpen(false);
+    srdButton.current?.focus();
+  };
+  // A chosen SRD creature opens as an editable copy that remembers where it comes from.
+  const pickSrd = (profile: Profile) => {
+    closeSrd();
+    const copy = copyOfSrd(profile);
+    show({ base: { id: copy.id, source: copy.source, basedOn: copy.basedOn ?? null }, draft: profileToDraft(copy) }, "copy");
+    setView("edit");
+  };
+
   // The menu: stored creatures, creatures that were never saved, and the one being written now.
   const label = (name: string, id: string) => {
     const shown = name.trim() || t("ws.unnamed");
@@ -311,6 +328,7 @@ export function Workshop() {
 
   const stateText: Record<SaveState, string> = {
     new: t("ws.startHint"),
+    copy: t("ws.copyHint"),
     saving: t("ws.saving"),
     saved: t("ws.saved"),
     // The first thing to fix, where the eye already is; the full list waits at the end of the form.
@@ -341,6 +359,9 @@ export function Workshop() {
         </label>
         <button type="button" class="primary" onClick={startNew}>
           {t("ws.new")}
+        </button>
+        <button ref={srdButton} type="button" aria-haspopup="dialog" aria-expanded={srdOpen} onClick={() => setSrdOpen(!srdOpen)}>
+          {t("ws.fromSrd")}
         </button>
         <span class="ws-gap" />
         <button type="button" onClick={() => fileInput.current?.click()}>
@@ -381,6 +402,7 @@ export function Workshop() {
       </div>
 
       <div class="ws-body">
+        {srdOpen && <SrdPicker onPick={pickSrd} onClose={closeSrd} />}
         <section class="ws-edit" aria-label={t("ws.edit")} inert={narrow && view !== "edit"}>
           {open && (
             <div class="monsters editor">
