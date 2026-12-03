@@ -43,6 +43,8 @@ NatOne nació porque una amiga la necesitaba para sus partidas. La idea del rero
 - Las 331 criaturas del SRD 5.2.1 vienen cargadas.
 - Hojas que tiran pruebas, salvaciones, ataques y daño con un clic.
 - Importa JSON de 5etools o crea tus propias criaturas. Todo se guarda en tu navegador.
+- Exporta cada criatura en JSON desde el final de su hoja para compartirla, o prepárala con espacio en el
+  [taller de criaturas](https://anoobdm.com/natone/taller/).
 - Asigna una hoja a los tokens seleccionados: les pone su bonificador y los mete en la iniciativa.
 
 ## Ayuda

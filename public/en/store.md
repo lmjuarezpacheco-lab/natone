@@ -43,6 +43,8 @@ NatOne started because a friend needed it for her games. Re-rolling every round 
 - The 331 creatures of the SRD 5.2.1 come preloaded.
 - Sheets that roll checks, saves, attacks and damage in one click.
 - Import 5etools JSON or build your own creatures. Everything stays in your browser.
+- Export any creature to JSON from the end of its sheet to share it, or build it with room to spare in the
+  [creature workshop](https://anoobdm.com/natone/taller/).
 - Assign a sheet to the selected tokens: it sets their bonus and adds them to initiative.
 
 ## Help
